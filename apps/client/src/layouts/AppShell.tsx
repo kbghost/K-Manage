@@ -10,6 +10,9 @@ import type { Notification } from "../lib/types";
 import { cx } from "../components/ui";
 import { CommandPalette } from "../components/CommandPalette";
 import { ShortcutsModal, useGlobalShortcuts } from "../components/Shortcuts";
+import { routePrefetch } from "../App";
+
+const prefetch = (to: string) => { void routePrefetch[to]?.(); };
 
 interface NavItem { to: string; label: string; icon: IconType; perm: string; end?: boolean }
 const SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -54,7 +57,7 @@ function NavList({ collapsed, onNavigate, pillId }: { collapsed?: boolean; onNav
             {!collapsed && <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-widest text-slate-500">{sec.title}</p>}
             <div className="flex flex-col gap-0.5">
               {items.map((n) => (
-                <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate} title={collapsed ? n.label : undefined} className={({ isActive }) => cx("relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", collapsed && "justify-center", isActive ? "text-white" : "text-slate-400 hover:bg-white/5 hover:text-white")}>
+                <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate} onMouseEnter={() => prefetch(n.to)} onFocus={() => prefetch(n.to)} title={collapsed ? n.label : undefined} className={({ isActive }) => cx("relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", collapsed && "justify-center", isActive ? "text-white" : "text-slate-400 hover:bg-white/5 hover:text-white")}>
                   {({ isActive }) => (<>
                     {isActive && <motion.span layoutId={pillId} className="absolute inset-0 rounded-xl bg-gradient-to-r from-brand-600/90 to-brand-700/60 shadow-md shadow-brand-700/30 ring-1 ring-white/10" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
                     <n.icon className="relative size-[22px]" /><span className={cx("relative", collapsed && "sr-only")}>{n.label}</span>
@@ -67,7 +70,7 @@ function NavList({ collapsed, onNavigate, pillId }: { collapsed?: boolean; onNav
       })}
       <div>
         {!collapsed && <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-widest text-slate-500">Compte</p>}
-        <NavLink to="/billing" onClick={onNavigate} title={collapsed ? "Abonnement" : undefined} className={({ isActive }) => cx("relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", collapsed && "justify-center", isActive ? "text-white" : "text-slate-400 hover:bg-white/5 hover:text-white")}>
+        <NavLink to="/billing" onClick={onNavigate} onMouseEnter={() => prefetch("/billing")} onFocus={() => prefetch("/billing")} title={collapsed ? "Abonnement" : undefined} className={({ isActive }) => cx("relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors", collapsed && "justify-center", isActive ? "text-white" : "text-slate-400 hover:bg-white/5 hover:text-white")}>
           {({ isActive }) => (<>
             {isActive && <motion.span layoutId={pillId} className="absolute inset-0 rounded-xl bg-gradient-to-r from-brand-600/90 to-brand-700/60 shadow-md shadow-brand-700/30 ring-1 ring-white/10" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
             <CreditCard className="relative size-[22px]" /><span className={cx("relative", collapsed && "sr-only")}>Abonnement</span>
@@ -81,7 +84,7 @@ function NavList({ collapsed, onNavigate, pillId }: { collapsed?: boolean; onNav
 
 function Notifications() {
   const { activeId } = useAuth(); const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ["notifications", activeId], enabled: !!activeId, refetchInterval: 60_000, queryFn: async () => (await api<Notification[]>("GET", "/reports/notifications")).data });
+  const q = useQuery({ queryKey: ["notifications", activeId], enabled: !!activeId, staleTime: 45_000, refetchInterval: 60_000, queryFn: async ({ signal }) => (await api<Notification[]>("GET", "/reports/notifications", undefined, { signal })).data });
   const n = q.data ?? [];
   return (
     <div className="relative">

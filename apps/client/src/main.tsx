@@ -17,7 +17,15 @@ import App from "./App";
 import "./index.css";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2 } },
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 10 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: (n, e) => !(e instanceof ApiError && ((e.status >= 400 && e.status < 500) || e.code === "TIMEOUT")) && n < 1,
+      retryDelay: 1000,
+    },
+  },
 });
 
 createRoot(document.getElementById("root")!).render(

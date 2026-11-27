@@ -15,34 +15,31 @@ export interface Period { businessId: Types.ObjectId; tz: string; from?: string;
 export interface Table { title: string; columns: { key: string; label: string; align?: "left" | "right" }[]; rows: Record<string, any>[]; totals?: Record<string, number> }
 
 const bounds = (p: Period) => periodBounds(p.from, p.to, p.tz);
-const activeSales = async (p: Period) => {
+const activeSales = async (p: Period, select = "total refundedTotal discount createdAt lines userId") => {
   const b = bounds(p);
-  return Sale.find({ businessId: p.businessId, status: "completed", createdAt: { $gte: b.from, $lt: b.to } }).lean();
+  return Sale.find({ businessId: p.businessId, status: "completed", createdAt: { $gte: b.from, $lt: b.to } }).select(select).lean();
 };
 const cogsOf = (s: any) => s.lines.reduce((t: number, l: any) => t + multiplyQty(l.quantityMilli - l.refundedQtyMilli, l.unitCost), 0);
 
-/**
- * SOURCE UNIQUE des chiffres (tableau de bord ET rapports).
- * Ventes actives = ventes non annulees ; ventes nettes = total - marchandises remboursees ;
- * marge brute estimee = ventes nettes - cout des marchandises vendues (hors remboursements) — pas un benefice comptable.
- */
-export async function summary(p: Period, financial: boolean) {
-  const b = bounds(p);
-  const [sales, pays, expenses] = await Promise.all([
-    activeSales(p),
-    Payment.find({ businessId: p.businessId, kind: { $in: ["sale_payment", "sale_refund"] }, createdAt: { $gte: b.from, $lt: b.to } }).select("direction amount").lean(),
-    financial ? Expense.find({ businessId: p.businessId, date: { $gte: b.from, $lt: b.to } }).select("amount status").lean() : Promise.resolve([]),
-  ]);
+function computeSummaryFromSales(
+  sales: any[],
+  pays: any[],
+  expenses: any[],
+  recv: Map<string, { balance: number; count: number; oldest?: Date }>,
+  pay: Map<string, number>,
+  alerts: { low: any[]; out: any[] },
+  b: ReturnType<typeof bounds>,
+  financial: boolean,
+) {
   const grossSales = sales.reduce((s, x) => s + x.total, 0);
   const refunds = sales.reduce((s, x) => s + x.refundedTotal, 0);
   const netSales = grossSales - refunds;
-  const cogs = sales.reduce((s, x) => s + cogsOf(x), 0);
+  const cogs = financial ? sales.reduce((s, x) => s + cogsOf(x), 0) : 0;
   const collected = pays.reduce((s, x) => s + (x.direction === "in" ? x.amount : -x.amount), 0);
-  const [recv, pay, alerts] = await Promise.all([customerBalances(p.businessId), supplierBalances(p.businessId), stockAlerts(p.businessId)]);
   return {
     period: { from: b.fromStr, to: b.toStr },
     salesCount: sales.length, grossSales, refunds, netSales, collected,
-    discounts: sales.reduce((s, x) => s + x.discount + x.lines.reduce((t, l) => t + l.discount, 0), 0),
+    discounts: sales.reduce((s, x) => s + x.discount + x.lines.reduce((t: number, l: any) => t + l.discount, 0), 0),
     cogs: financial ? cogs : null,
     grossMargin: financial ? netSales - cogs : null,
     expenses: financial ? expenses.reduce((s, e) => s + e.amount, 0) : null,
@@ -53,24 +50,77 @@ export async function summary(p: Period, financial: boolean) {
   };
 }
 
-export async function salesSeries(p: Period, group: "day" | "week" | "month" = "day"): Promise<Table> {
+function buildSeriesRows(sales: any[], tz: string, group: "day" | "week" | "month") {
   const map = new Map<string, { period: string; count: number; gross: number; refunds: number; net: number }>();
-  for (const s of await activeSales(p)) {
-    const k = groupKey(s.createdAt, p.tz, group); const c = map.get(k) ?? { period: k, count: 0, gross: 0, refunds: 0, net: 0 };
+  for (const s of sales) {
+    const k = groupKey(s.createdAt, tz, group); const c = map.get(k) ?? { period: k, count: 0, gross: 0, refunds: 0, net: 0 };
     c.count++; c.gross += s.total; c.refunds += s.refundedTotal; c.net += s.total - s.refundedTotal; map.set(k, c);
   }
-  const rows = [...map.values()].sort((a, b) => a.period.localeCompare(b.period));
+  return [...map.values()].sort((a, b) => a.period.localeCompare(b.period));
+}
+
+function buildTopProductsRows(sales: any[], limit: number) {
+  const map = new Map<string, { productId: string; name: string; sku: string; quantity: number; revenue: number }>();
+  for (const s of sales) for (const l of s.lines) {
+    const k = String(l.productId); const c = map.get(k) ?? { productId: k, name: l.name, sku: l.sku, quantity: 0, revenue: 0 };
+    c.quantity += (l.quantityMilli - l.refundedQtyMilli) / 1000; c.revenue += l.netTotal - l.refundedValue; map.set(k, c);
+  }
+  return [...map.values()].filter((r) => r.quantity > 0).sort((a, b) => b.revenue - a.revenue).slice(0, limit);
+}
+
+/**
+ * SOURCE UNIQUE des chiffres (tableau de bord ET rapports).
+ * Ventes actives = ventes non annulees ; ventes nettes = total - marchandises remboursees ;
+ * marge brute estimee = ventes nettes - cout des marchandises vendues (hors remboursements) — pas un benefice comptable.
+ */
+export async function summary(p: Period, financial: boolean) {
+  const b = bounds(p);
+  const [sales, pays, expenses, recv, pay, alerts] = await Promise.all([
+    activeSales(p, "total refundedTotal discount lines"),
+    Payment.find({ businessId: p.businessId, kind: { $in: ["sale_payment", "sale_refund"] }, createdAt: { $gte: b.from, $lt: b.to } }).select("direction amount").lean(),
+    financial ? Expense.find({ businessId: p.businessId, date: { $gte: b.from, $lt: b.to } }).select("amount status").lean() : Promise.resolve([]),
+    customerBalances(p.businessId),
+    supplierBalances(p.businessId),
+    stockAlerts(p.businessId),
+  ]);
+  return computeSummaryFromSales(sales, pays, expenses, recv, pay, alerts, b, financial);
+}
+
+/** Données complètes du tableau de bord en un minimum de requêtes parallèles (1 seul scan des ventes de la période). */
+export async function dashboardData(p: Period, financial: boolean, group: "day" | "week" | "month", todayStr: string) {
+  const b = bounds(p);
+  const tb = bounds({ ...p, from: todayStr, to: todayStr });
+  const [sales, todaySales, pays, expenses, recv, pay, alerts, recent] = await Promise.all([
+    activeSales(p, "total refundedTotal discount createdAt lines"),
+    Sale.find({ businessId: p.businessId, status: "completed", createdAt: { $gte: tb.from, $lt: tb.to } }).select("total refundedTotal").lean(),
+    Payment.find({ businessId: p.businessId, kind: { $in: ["sale_payment", "sale_refund"] }, createdAt: { $gte: b.from, $lt: b.to } }).select("direction amount").lean(),
+    financial ? Expense.find({ businessId: p.businessId, date: { $gte: b.from, $lt: b.to } }).select("amount status").lean() : Promise.resolve([]),
+    customerBalances(p.businessId),
+    supplierBalances(p.businessId),
+    stockAlerts(p.businessId),
+    recentActivity(p.businessId),
+  ]);
+  const sum = computeSummaryFromSales(sales, pays, expenses, recv, pay, alerts, b, financial);
+  const todayRevenue = todaySales.reduce((s, x) => s + x.total - x.refundedTotal, 0);
+  const series = buildSeriesRows(sales, p.tz, group);
+  const topProductsRows = buildTopProductsRows(sales, 5);
+  return {
+    summary: sum,
+    today: { revenue: todayRevenue, salesCount: todaySales.length },
+    series,
+    topProducts: topProductsRows,
+    recent,
+  };
+}
+
+export async function salesSeries(p: Period, group: "day" | "week" | "month" = "day"): Promise<Table> {
+  const rows = buildSeriesRows(await activeSales(p, "total refundedTotal createdAt"), p.tz, group);
   return { title: "Ventes par periode", columns: [{ key: "period", label: "Periode" }, { key: "count", label: "Ventes", align: "right" }, { key: "gross", label: "Brut", align: "right" }, { key: "refunds", label: "Rembourse", align: "right" }, { key: "net", label: "Net", align: "right" }], rows,
     totals: { count: rows.reduce((s, r) => s + r.count, 0), net: rows.reduce((s, r) => s + r.net, 0) } };
 }
 
 export async function topProducts(p: Period, limit = 10): Promise<Table> {
-  const map = new Map<string, { productId: string; name: string; sku: string; quantity: number; revenue: number }>();
-  for (const s of await activeSales(p)) for (const l of s.lines) {
-    const k = String(l.productId); const c = map.get(k) ?? { productId: k, name: l.name, sku: l.sku, quantity: 0, revenue: 0 };
-    c.quantity += (l.quantityMilli - l.refundedQtyMilli) / 1000; c.revenue += l.netTotal - l.refundedValue; map.set(k, c);
-  }
-  const rows = [...map.values()].filter((r) => r.quantity > 0).sort((a, b) => b.revenue - a.revenue).slice(0, limit);
+  const rows = buildTopProductsRows(await activeSales(p, "lines"), limit);
   return { title: "Produits les plus vendus", columns: [{ key: "name", label: "Produit" }, { key: "sku", label: "SKU" }, { key: "quantity", label: "Quantite", align: "right" }, { key: "revenue", label: "Chiffre d'affaires", align: "right" }], rows };
 }
 

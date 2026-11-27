@@ -1,3 +1,4 @@
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
@@ -29,13 +30,21 @@ export function createApp(env: Env) {
   const app = express();
   app.disable("x-powered-by");
   if (env.TRUST_PROXY) app.set("trust proxy", 1);
+  app.use(compression({ threshold: 1024 }));
+  app.get("/health", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({ status: "ok" });
+  });
   app.use(helmet({ contentSecurityPolicy: false })); // l'API ne sert pas de HTML ; Swagger UI a besoin de scripts inline
   app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use("/api/v1", rateLimit({ windowMs: 60_000, limit: env.NODE_ENV === "test" ? 100000 : 600, standardHeaders: true, legacyHeaders: false, message: { error: { code: "RATE_LIMITED", message: "Trop de requetes, patientez un instant" } } }));
 
-  app.get("/api/v1/health", (_req, res) => res.json({ status: "ok", time: new Date().toISOString() }));
+  app.get("/api/v1/health", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ status: "ok", time: new Date().toISOString() });
+  });
   app.get("/api/v1/openapi.json", (req, res) => res.json(buildOpenApi(`${req.protocol}://${req.get("host")}`)));
   app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(undefined, { swaggerUrl: "/api/v1/openapi.json" }));
 

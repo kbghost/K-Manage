@@ -52,6 +52,7 @@ const saleSchema = new Schema(
 saleSchema.index({ businessId: 1, number: 1 }, { unique: true });
 saleSchema.index({ businessId: 1, idempotencyKey: 1 }, { unique: true });
 saleSchema.index({ businessId: 1, createdAt: -1 });
+saleSchema.index({ businessId: 1, status: 1, createdAt: -1 });
 saleSchema.index({ businessId: 1, customerId: 1, status: 1, createdAt: 1 });
 export const Sale = model("Sale", saleSchema);
 
@@ -77,6 +78,7 @@ const paymentSchema = new Schema(
 );
 paymentSchema.index({ businessId: 1, idempotencyKey: 1 }, { unique: true });
 paymentSchema.index({ businessId: 1, createdAt: -1 });
+paymentSchema.index({ businessId: 1, kind: 1, createdAt: -1 });
 paymentSchema.index({ businessId: 1, saleId: 1 });
 paymentSchema.index({ businessId: 1, cashSessionId: 1 });
 export const Payment = model("Payment", paymentSchema);

@@ -170,7 +170,7 @@ export default function Dashboard() {
                       {i.text}{i.cta && <Link to={i.cta.to} className="ml-1.5 font-bold underline underline-offset-2">{i.cta.label} →</Link>}
                     </motion.li>))}</ul>
                 </Card>)}
-              {!hideCk && <Checklist onDismiss={() => { dismissChecklist(activeId); setHideCk(true); }} />}
+              {!hideCk && s.salesCount === 0 && <Checklist onDismiss={() => { dismissChecklist(activeId); setHideCk(true); }} />}
             </div>
           </Item>
 

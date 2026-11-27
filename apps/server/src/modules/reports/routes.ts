@@ -28,11 +28,8 @@ export function reportsRouter() {
   r.get("/dashboard", requirePermission("reports.read"), ah(async (req, res) => {
     const { f, p } = await period(req); const fin = can(req, "reports.financial.read");
     const t = today(p.tz);
-    const [sum, todaySum, series, top, recent] = await Promise.all([
-      svc.summary(p, fin), svc.summary({ ...p, from: t, to: t }, false),
-      svc.salesSeries({ ...p, from: p.from ?? addDays(t, -29), to: p.to ?? t }, f.group), svc.topProducts(p, 5), svc.recentActivity(p.businessId),
-    ]);
-    send(res, { summary: sum, today: { revenue: todaySum.netSales, salesCount: todaySum.salesCount }, series: series.rows, topProducts: top.rows, recent });
+    const data = await svc.dashboardData({ ...p, from: p.from ?? addDays(t, -29), to: p.to ?? t }, fin, f.group, t);
+    send(res, data);
   }));
 
   r.get("/notifications", requireAuth, ah(async (req, res) => {

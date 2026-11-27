@@ -5,12 +5,32 @@ import { useAuth } from "./lib/auth";
 import { api } from "./lib/api";
 import AppShell from "./layouts/AppShell";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./pages/AuthPages";
-import Onboarding from "./pages/Onboarding";
+import Landing from "./pages/Landing";
 import { EmptyState, Spinner } from "./components/ui";
 import { ShieldAlert } from "./components/icons";
-import Landing from "./pages/Landing";
+
+const Onboarding = lazy(() => import("./pages/Onboarding"));
 
 const Billing = lazy(() => import("./pages/Billing"));
+
+export const routePrefetch: Record<string, () => Promise<unknown>> = {
+  "/": () => import("./pages/Dashboard"),
+  "/pos": () => import("./pages/Pos"),
+  "/products": () => import("./pages/Products"),
+  "/stock": () => import("./pages/Stock"),
+  "/sales": () => import("./pages/Sales"),
+  "/customers": () => import("./pages/Customers"),
+  "/suppliers": () => import("./pages/Suppliers"),
+  "/purchases": () => import("./pages/Purchases"),
+  "/expenses": () => import("./pages/Expenses"),
+  "/cash": () => import("./pages/Cash"),
+  "/reports": () => import("./pages/Reports"),
+  "/members": () => import("./pages/Members"),
+  "/settings": () => import("./pages/Settings"),
+  "/audit": () => import("./pages/Audit"),
+  "/profile": () => import("./pages/Profile"),
+  "/billing": () => import("./pages/Billing"),
+};
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Pos = lazy(() => import("./pages/Pos"));

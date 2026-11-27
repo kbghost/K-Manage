@@ -6,7 +6,13 @@ import { ensureProductIndexes } from "./modules/catalog/models.js";
 import { startBillingReminderJob } from "./modules/billing/service.js";
 
 const env = loadEnv();
-await mongoose.connect(env.MONGODB_URI);
+await mongoose.connect(env.MONGODB_URI, {
+  maxPoolSize: 20,
+  minPoolSize: 2,
+  serverSelectionTimeoutMS: 5000,
+  socketTimeoutMS: 20000,
+  connectTimeoutMS: 10000,
+});
 await Promise.all(mongoose.modelNames().map((n) => mongoose.model(n).init()));
 // Index avances (TTL des sessions, unicite partielle des codes-barres) : obligatoires sur MongoDB reel.
 // Certains moteurs compatibles (ex. FerretDB, utilise pour des essais) ne les supportent pas : simple avertissement hors production.
