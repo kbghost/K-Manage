@@ -5,7 +5,7 @@
 :root {
   --s50: #f8fafc; --s100: #f1f5f9; --s200: #e2e8f0; --s300: #cbd5e1; --s400: #64748b; --s500: #475569; --s600: #334155; --s700: #1e293b; --s800: #172033; --s900: #0f172a;
   --surface: #ffffff; --ink: #0f172a; --ink-2: #1e293b;
-  --b50: #ecfdf5; --b100: #d1fae5; --b500: #10b981; --b600: #059669; --b700: #047857; --b800: #065f46;
+  --b50: #ecfdf5; --b100: #d1fae5; --b300: #6ee7b7; --b400: #34d399; --b500: #10b981; --b600: #059669; --b700: #047857; --b800: #065f46; --b900: #064e3b; --b950: #022c22;
   --e50: #ecfdf5; --e100: #d1fae5; --e700: #047857; --e800: #065f46;
   --a50: #fffbeb; --a100: #fef3c7; --a700: #b45309; --a800: #92400e;
   --r50: #fef2f2; --r100: #fee2e2; --r700: #b91c1c; --r800: #991b1b;
@@ -15,7 +15,7 @@
 .dark {
   --s50: #0b0f19; --s100: #111827; --s200: #1f2937; --s300: #374151; --s400: #9ca3af; --s500: #a1a1aa; --s600: #d1d5db; --s700: #e5e7eb; --s800: #f3f4f6; --s900: #f9fafb;
   --surface: #111827; --ink: #030712; --ink-2: #0b0f19;
-  --b50: #064e3b; --b100: #065f46;
+  --b50: #064e3b; --b100: #065f46; --b300: #a7f3d0; --b400: #6ee7b7; --b900: #064e3b; --b950: #022c22;
   --e50: #064e3b; --e100: #065f46; --e700: #6ee7b7; --e800: #a7f3d0;
   --a50: #382405; --a100: #4d3308; --a700: #fcd34d; --a800: #fde68a;
   --r50: #3a1517; --r100: #521b1e; --r700: #fca5a5; --r800: #fecaca;
@@ -34,7 +34,7 @@
   --shadow-xl: 0 20px 50px rgb(15 23 42 / 0.16);
   --color-slate-50: var(--s50); --color-slate-100: var(--s100); --color-slate-200: var(--s200); --color-slate-300: var(--s300); --color-slate-400: var(--s400);
   --color-slate-500: var(--s500); --color-slate-600: var(--s600); --color-slate-700: var(--s700); --color-slate-800: var(--s800); --color-slate-900: var(--s900);
-  --color-brand-50: var(--b50); --color-brand-100: var(--b100); --color-brand-500: var(--b500); --color-brand-600: var(--b600); --color-brand-700: var(--b700); --color-brand-800: var(--b800);
+  --color-brand-50: var(--b50); --color-brand-100: var(--b100); --color-brand-300: var(--b300); --color-brand-400: var(--b400); --color-brand-500: var(--b500); --color-brand-600: var(--b600); --color-brand-700: var(--b700); --color-brand-800: var(--b800); --color-brand-900: var(--b900); --color-brand-950: var(--b950);
   --color-emerald-50: var(--e50); --color-emerald-100: var(--e100); --color-emerald-700: var(--e700); --color-emerald-800: var(--e800);
   --color-amber-50: var(--a50); --color-amber-100: var(--a100); --color-amber-700: var(--a700); --color-amber-800: var(--a800);
   --color-red-50: var(--r50); --color-red-100: var(--r100); --color-red-700: var(--r700); --color-red-800: var(--r800);
@@ -62,6 +62,23 @@ h1, h2, h3 { letter-spacing: -0.015em; }
 .dark .border-dashed.border-black { border-color: #000; }
 .dark select, .dark input, .dark textarea { color-scheme: dark; }
 .dark ::selection { color: #ecfdf5; }
+/* Les nuances automatiques s'inversent en sombre; les variantes explicites gardent leurs couleurs Tailwind. */
+.dark [class~="dark:bg-slate-900"] { background-color: #111827; }
+.dark [class~="dark:bg-slate-800"] { background-color: #1f2937; }
+.dark [class~="dark:bg-slate-800/80"] { background-color: rgb(31 41 55 / 80%); }
+.dark [class~="dark:bg-slate-800/60"] { background-color: rgb(31 41 55 / 60%); }
+.dark [class~="dark:bg-slate-800/40"] { background-color: rgb(31 41 55 / 40%); }
+.dark [class~="dark:bg-slate-700"] { background-color: #374151; }
+.dark [class~="dark:hover:bg-slate-800"]:hover { background-color: #1f2937; }
+.dark [class~="dark:hover:bg-slate-800/60"]:hover { background-color: rgb(31 41 55 / 60%); }
+.dark [class~="dark:text-slate-100"] { color: #f1f5f9; }
+.dark [class~="dark:text-slate-200"] { color: #e2e8f0; }
+.dark [class~="dark:text-slate-300"] { color: #cbd5e1; }
+.dark [class~="dark:text-slate-400"] { color: #94a3b8; }
+.dark [class~="dark:text-slate-500"] { color: #64748b; }
+.dark [class~="dark:hover:text-slate-200"]:hover { color: #e2e8f0; }
+.dark [class~="dark:border-slate-800"] { border-color: #1f2937; }
+.dark [class~="dark:border-slate-700"] { border-color: #374151; }
 .dark header {
   background-color: rgba(17, 24, 39, 0.96) !important;
   border-bottom-color: var(--s200) !important;

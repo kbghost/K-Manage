@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [list.data, activeId]);
 
   const biz = useQuery({
-    queryKey: ["business", activeId], enabled: !!user && !!activeId && businesses.some((b) => b.id === activeId), retry: false,
+    queryKey: ["business", activeId], enabled: !!user && !!activeId, retry: false,
     queryFn: async () => (await api<Business>("GET", "/businesses/current")).data,
   });
 

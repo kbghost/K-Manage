@@ -31,6 +31,15 @@ describe("identite visuelle", () => {
 });
 
 describe("mode sombre", () => {
+  it("affiche un préchargement visible et garde les variantes sombres lisibles", () => {
+    const html = readFileSync("index.html", "utf8");
+    const css = readFileSync("src/index.css", "utf8");
+    expect(html).toContain("boot-screen");
+    expect(html).toContain("Préparation de votre espace");
+    expect(css).toContain('[class~="dark:bg-slate-900"] { background-color: #111827; }');
+    expect(css).toContain('[class~="dark:text-slate-100"] { color: #f1f5f9; }');
+    expect(css).toContain("--color-brand-950: var(--b950)");
+  });
   it("bascule, memorise le choix et applique la classe dark", async () => {
     mockApi({ ...loggedIn, ...prodRoutes }); renderApp(<App />, "/products"); await screen.findByRole("heading", { name: "Produits" });
     await userEvent.click(screen.getByRole("button", { name: "Passer en mode sombre" }));

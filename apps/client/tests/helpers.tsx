@@ -19,7 +19,7 @@ export const PRODUCTS = [
   { id: "p2", name: "Sucre 1 kg", sku: "SUCRE", unit: "piece", salePrice: 800, costPrice: 650, stock: 0, alertThreshold: 2, outOfStock: true, lowStock: false, status: "active" },
 ];
 
-type Routes = Record<string, (init?: RequestInit) => { status?: number; body?: unknown }>;
+type Routes = Record<string, (init?: RequestInit) => { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }>>;
 /** Simule l'API : { "GET /auth/me": () => ({ body: {...} }) } */
 export function mockApi(routes: Routes) {
   const calls: { method: string; path: string; body?: unknown }[] = [];
@@ -28,7 +28,7 @@ export function mockApi(routes: Routes) {
     calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const h = routes[`${method} ${path}`];
     if (!h) return new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: `non simule: ${method} ${path}` } }), { status: 404 });
-    const r = h(init); const status = r.status ?? 200;
+    const r = await h(init); const status = r.status ?? 200;
     return new Response(status === 204 ? null : JSON.stringify(r.body ?? { data: null }), { status, headers: { "Content-Type": "application/json" } });
   }));
   return calls;

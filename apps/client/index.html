@@ -6,9 +6,47 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#059669" />
     <title>K-Manage — Gestion commerciale</title>
+    <script>
+      try {
+        document.documentElement.classList.toggle("dark", localStorage.getItem("km_theme") === "dark");
+      } catch {
+        document.documentElement.classList.remove("dark");
+      }
+    </script>
+    <style>
+      .boot-screen { min-height: 100vh; box-sizing: border-box; padding: 2rem; background: #f8fafc; color: #0f172a; font-family: system-ui, sans-serif; }
+      .boot-wrap { max-width: 72rem; margin: 0 auto; }
+      .boot-brand { display: flex; align-items: center; gap: .75rem; }
+      .boot-mark { display: grid; width: 2.75rem; height: 2.75rem; place-items: center; border-radius: 1rem; color: white; font-weight: 700; background: linear-gradient(135deg,#10b981,#065f46); }
+      .boot-title { font-size: 1.1rem; font-weight: 700; }
+      .boot-subtitle,.boot-message { color: #64748b; font-size: .85rem; }
+      .boot-panel { margin-top: 2rem; padding: 1rem; border: 1px solid #e2e8f0; border-radius: 1rem; background: white; }
+      .boot-line { height: .8rem; margin: .6rem 0; border-radius: 1rem; background: #e2e8f0; animation: boot-pulse 1.4s ease-in-out infinite alternate; }
+      .boot-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; margin-top: 1rem; }
+      .boot-small { height: 5rem; border: 1px solid #e2e8f0; border-radius: 1rem; background: white; }
+      html.dark .boot-screen { background: #0b0f19; color: #f8fafc; }
+      html.dark .boot-panel,html.dark .boot-small { border-color: #1f2937; background: #111827; }
+      html.dark .boot-line { background: #1f2937; }
+      html.dark .boot-subtitle,html.dark .boot-message { color: #9ca3af; }
+      @keyframes boot-pulse { to { opacity: .45; } }
+      @media (max-width: 600px) { .boot-screen { padding: 1rem; } .boot-grid { grid-template-columns: 1fr; } .boot-small:nth-child(n+3) { display: none; } }
+      @media (prefers-reduced-motion: reduce) { .boot-line { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="boot-screen" role="status" aria-live="polite" aria-label="Chargement de votre espace">
+        <div class="boot-wrap">
+          <header class="boot-brand"><span class="boot-mark" aria-hidden="true">K</span><span><span class="boot-title">K-Manage</span><br /><span class="boot-subtitle">Gestion de commerce</span></span></header>
+          <section class="boot-panel" aria-hidden="true">
+            <p class="boot-message">Préparation de votre espace…</p>
+            <div class="boot-line" style="width: 35%"></div>
+            <div class="boot-line" style="height: 8rem"></div>
+          </section>
+          <div class="boot-grid" aria-hidden="true"><div class="boot-small"></div><div class="boot-small"></div><div class="boot-small"></div></div>
+        </div>
+      </main>
+    </div>
     <div id="receipt-print-root" class="receipt-print-target"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

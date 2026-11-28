@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
@@ -7,7 +7,7 @@ import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { useTheme } from "../lib/theme";
 import type { Notification } from "../lib/types";
-import { cx } from "../components/ui";
+import { cx, Skeleton } from "../components/ui";
 import { CommandPalette } from "../components/CommandPalette";
 import { ShortcutsModal, useGlobalShortcuts } from "../components/Shortcuts";
 import { routePrefetch } from "../App";
@@ -237,9 +237,15 @@ export default function AppShell() {
         )}
         <main className={cx("min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-grain p-3 sm:p-6", !onPos && "pb-36 lg:pb-8")}>
           <div className="mx-auto max-w-7xl">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={loc.pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: "easeOut" }}>{outlet}</motion.div>
-            </AnimatePresence>
+            <Suspense fallback={<section role="status" aria-label="Chargement de la page" className="space-y-4">
+              <Skeleton className="h-8 w-1/3" />
+              <Skeleton className="h-36 w-full rounded-2xl" />
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>
+            </section>}>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div key={loc.pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: "easeOut" }}>{outlet}</motion.div>
+              </AnimatePresence>
+            </Suspense>
           </div>
         </main>
       </div>

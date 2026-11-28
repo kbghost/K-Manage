@@ -2,11 +2,34 @@ import { describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../src/App";
-import { loggedIn, mockApi, PRODUCTS, renderApp } from "./helpers";
+import { BUSINESS, loggedIn, mockApi, PRODUCTS, renderApp } from "./helpers";
 
 const notLogged = { "GET /auth/me": () => ({ status: 401, body: { error: { code: "UNAUTHORIZED", message: "Connexion requise" } } }) };
 
 describe("authentification et navigation", () => {
+  it("affiche un espace de démarrage et charge en parallèle les données du commerce", async () => {
+    localStorage.setItem("km_business", "b1");
+    let active = 0;
+    let maxActive = 0;
+    const delayed = async (body: unknown) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      active--;
+      return { body };
+    };
+    mockApi({
+      "GET /auth/me": () => delayed({ data: { id: "u1", email: "a@b.bj", fullName: "Awa Test", csrfToken: "csrf" } }),
+      "GET /businesses": () => delayed({ data: [{ id: "b1", name: "Boutique Test", role: "owner", currency: "XOF" }] }),
+      "GET /businesses/current": () => delayed({ data: BUSINESS }),
+      "GET /billing/current": () => delayed({ data: { status: "active", access: true } }),
+    });
+    renderApp(<App />, "/");
+    expect(screen.getByRole("status", { name: "Préparation de votre espace..." })).toBeInTheDocument();
+    expect(screen.getByText("K-Manage")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Tableau de bord" }, { timeout: 8000 });
+    expect(maxActive).toBeGreaterThanOrEqual(3);
+  });
   it("redirige vers la connexion quand on n'est pas connecte", async () => {
     mockApi(notLogged); renderApp(<App />, "/products");
     expect(await screen.findByRole("heading", { name: "Connexion" })).toBeInTheDocument();
