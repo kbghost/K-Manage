@@ -30,6 +30,14 @@ run("API K-Manage (integration)", () => {
       const a = await new Client(ctx.app).login(owner.email, "mauvais-mot-de-passe"); const b = await new Client(ctx.app).login("inconnu@test.bj", "mauvais-mot-de-passe");
       expect(a.status).toBe(401); expect(b.status).toBe(401); expect(a.body.error.message).toBe(b.body.error.message);
     });
+    it("renvoie le statut administrateur dans la reponse de connexion", async () => {
+      const { User } = await import("../src/modules/auth/models.js");
+      const admin = await new Client(ctx.app).register("PlatformAdmin");
+      await User.updateOne({ email: admin.email }, { isPlatformAdmin: true });
+      const login = await new Client(ctx.app).login(admin.email);
+      expect(login.status).toBe(200);
+      expect(login.body.data.isPlatformAdmin).toBe(true);
+    });
     it("refuse un mot de passe trop court et un email en double", async () => {
       expect((await request(ctx.app).post("/api/v1/auth/register").send({ email: "x@test.bj", password: "court", fullName: "X" })).status).toBe(400);
       expect((await request(ctx.app).post("/api/v1/auth/register").send({ email: owner.email, password: "motdepasse-solide-1", fullName: "Dup" })).body.error.code).toBe("EMAIL_TAKEN");

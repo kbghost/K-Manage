@@ -53,7 +53,7 @@ export function authRouter(env: Env) {
     const { email, password: pwd } = loginSchema.parse(req.body);
     const user = await verifyCredentials(email, pwd);
     const csrfToken = await startSession(user._id, req.get("user-agent"), res);
-    res.json({ data: { id: user.id, email: user.email, fullName: user.fullName, csrfToken } });
+    res.json({ data: { id: user.id, email: user.email, fullName: user.fullName, isPlatformAdmin: user.isPlatformAdmin, csrfToken } });
   }));
 
   // Reponse identique que le compte existe ou non (pas d'enumeration de comptes).

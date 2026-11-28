@@ -35,6 +35,20 @@ describe("authentification et navigation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
     expect(await screen.findByRole("heading", { name: "Bienvenue ! Enregistrez votre boutique" })).toBeInTheDocument();
   });
+  it("redirige un super administrateur vers le tableau de bord plateforme après connexion", async () => {
+    const calls = mockApi({
+      ...notLogged,
+      "POST /auth/login": () => ({ body: { data: { id: "u1", email: "admin@kmanage.bj", fullName: "Super Admin", isPlatformAdmin: true, csrfToken: "csrf" } } }),
+      "GET /businesses": () => ({ body: { data: [{ id: "b1", name: "Boutique Test", role: "owner", currency: "XOF" }] } }),
+      "GET /admin/stats": () => ({ body: { data: { users: 1, businesses: 1, memberships: 1, pendingPayments: 0, paidPayments: 0, totalRevenue: 0, subscriptions: { trial: 0, active: 1, expired: 0, suspended: 0 } } } }),
+    });
+    renderApp(<App />, "/login");
+    await userEvent.type(await screen.findByLabelText("Email"), "admin@kmanage.bj");
+    await userEvent.type(screen.getByLabelText("Mot de passe"), "motdepasse");
+    await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+    expect(await screen.findByRole("heading", { name: "Vue d'ensemble plateforme" })).toBeInTheDocument();
+    expect(calls.some((call) => call.path === "/billing/current")).toBe(false);
+  });
   it("redirige immédiatement après inscription vers la création de boutique", async () => {
     mockApi({
       ...notLogged,
