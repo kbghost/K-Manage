@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Search } from "../../components/icons";
 import { api } from "../../lib/api";
 import { Button, Card, PageHeader, Spinner, errMsg } from "../../components/ui";
 
 interface AdminUserItem {
-  _id: string;
+  id: string;
   email: string;
   fullName: string;
   phone?: string;
@@ -96,7 +97,7 @@ export default function AdminUsers() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {query.data.users.map((u) => (
-                  <tr key={u._id} className="hover:bg-slate-50/70">
+                  <tr key={u.id} className="hover:bg-slate-50/70">
                     <td className="py-3 pr-4">
                       <p className="font-bold text-slate-900">
                         {u.fullName}{" "}
@@ -122,11 +123,14 @@ export default function AdminUsers() {
                     </td>
                     <td className="py-3 text-right">
                       <div className="inline-flex gap-2">
+                        <Link to={`/admin/users/${u.id}`} className="inline-flex items-center rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                          Détails
+                        </Link>
                         <Button
                           size="sm"
                           variant={u.isActive ? "danger" : "secondary"}
                           loading={patchUser.isPending}
-                          onClick={() => patchUser.mutate({ id: u._id, body: { isActive: !u.isActive } })}
+                          onClick={() => patchUser.mutate({ id: u.id, body: { isActive: !u.isActive } })}
                         >
                           {u.isActive ? "Bloquer" : "Activer"}
                         </Button>
@@ -135,7 +139,7 @@ export default function AdminUsers() {
                           variant="secondary"
                           loading={patchUser.isPending}
                           onClick={() =>
-                            patchUser.mutate({ id: u._id, body: { isPlatformAdmin: !u.isPlatformAdmin } })
+                            patchUser.mutate({ id: u.id, body: { isPlatformAdmin: !u.isPlatformAdmin } })
                           }
                         >
                           {u.isPlatformAdmin ? "Retirer Admin" : "Nommer Admin"}

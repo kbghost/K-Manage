@@ -6,7 +6,7 @@ import { api } from "../../lib/api";
 import { Button, Card, Input, PageHeader, Spinner, errMsg } from "../../components/ui";
 
 interface BusinessDetail {
-  _id: string;
+  id: string;
   name: string;
   currency: string;
   address?: string;
@@ -24,7 +24,7 @@ interface BusinessDetail {
     adminNote?: string;
   } | null;
   payments: {
-    _id: string;
+    id: string;
     reference: string;
     method?: string;
     paymentChannel?: string;
@@ -257,7 +257,7 @@ export default function AdminBusinessDetail() {
         ) : (
           <div className="divide-y divide-slate-100 text-sm">
             {b.payments.map((p) => (
-              <div key={p._id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div>
                   <p className="font-bold text-slate-900">
                     {money(p.amount)} · {p.months ?? 1} mois ({p.method === "fedapay" ? "FedaPay" : p.paymentChannel || "Manuel"})

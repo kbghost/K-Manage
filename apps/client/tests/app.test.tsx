@@ -49,6 +49,137 @@ describe("authentification et navigation", () => {
     expect(await screen.findByRole("heading", { name: "Vue d'ensemble plateforme" })).toBeInTheDocument();
     expect(calls.some((call) => call.path === "/billing/current")).toBe(false);
   });
+  it("ouvre une boutique depuis la liste admin avec l'identifiant renvoyé par l'API", async () => {
+    const calls = mockApi({
+      ...loggedIn,
+      "GET /auth/me": () => ({ body: { data: { id: "u1", email: "admin@kmanage.bj", fullName: "Super Admin", isPlatformAdmin: true, csrfToken: "csrf" } } }),
+      "GET /admin/businesses": () => ({ body: { data: { total: 1, page: 1, pages: 1, businesses: [{ id: "b1", name: "Boutique Test", currency: "XOF", createdAt: "2026-01-01T00:00:00.000Z", subscriptionStatus: "trial", trialEndsAt: null, currentPeriodEndsAt: null }] } } }),
+      "GET /admin/businesses/b1": () => ({ body: { data: { id: "b1", name: "Boutique Test", currency: "XOF", createdAt: "2026-01-01T00:00:00.000Z", memberCount: 1, owner: { email: "owner@kmanage.bj", fullName: "Propriétaire" }, subscription: null, payments: [] } } }),
+    });
+    renderApp(<App />, "/admin/businesses");
+    await userEvent.click(await screen.findByRole("link", { name: /Gérer/ }));
+    expect(await screen.findByRole("heading", { name: "Boutique Test" })).toBeInTheDocument();
+    expect(calls.some((call) => call.path === "/admin/businesses/b1")).toBe(true);
+  });
+  it("permet au super admin de consulter le dossier et l'historique d'un client final", async () => {
+    const calls = mockApi({
+      ...loggedIn,
+      "GET /auth/me": () => ({ body: { data: { id: "u1", email: "admin@kmanage.bj", fullName: "Super Admin", isPlatformAdmin: true, csrfToken: "csrf" } } }),
+      "GET /admin/customers": () => ({
+        body: {
+          data: {
+            total: 1,
+            page: 1,
+            pages: 1,
+            customers: [{
+              id: "c1",
+              name: "Client Test",
+              phone: "01020304",
+              status: "active",
+              businessId: "b1",
+              businessName: "Boutique Test",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              summary: { completedSales: 1, totalSpent: 2500, balance: 500 },
+            }],
+          },
+        },
+      }),
+      "GET /admin/customers/c1": () => ({
+        body: {
+          data: {
+            customer: {
+              id: "c1",
+              name: "Client Test",
+              phone: "01020304",
+              status: "active",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+            business: { id: "b1", name: "Boutique Test" },
+            summary: { completedSales: 1, totalSpent: 2500, balance: 500 },
+            salesMeta: { total: 1, page: 1, pages: 1 },
+            sales: [{
+              id: "s1",
+              number: "V-000001",
+              lines: [{ name: "Riz", sku: "RIZ", quantityMilli: 1000, unitPrice: 2500, total: 2500, refundedQtyMilli: 0, refundedValue: 0 }],
+              subtotal: 2500,
+              discount: 0,
+              total: 2500,
+              paidAmount: 2000,
+              refundedTotal: 0,
+              status: "completed",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              refunds: [],
+            }],
+            paymentsMeta: { total: 0, page: 1, pages: 1 },
+            payments: [],
+          },
+        },
+      }),
+    });
+    renderApp(<App />, "/admin/customers");
+    await userEvent.click(await screen.findByRole("link", { name: "Consulter" }));
+    expect(await screen.findByRole("heading", { name: "Client Test" })).toBeInTheDocument();
+    expect(screen.getByText(/V-000001/)).toBeInTheDocument();
+    expect(screen.getByText(/Solde dû/)).toBeInTheDocument();
+    expect(calls.some((call) => call.path === "/admin/customers/c1")).toBe(true);
+  });
+  it("permet au super admin de consulter le compte commerçant et ses boutiques", async () => {
+    mockApi({
+      ...loggedIn,
+      "GET /auth/me": () => ({ body: { data: { id: "u1", email: "admin@kmanage.bj", fullName: "Super Admin", isPlatformAdmin: true, csrfToken: "csrf" } } }),
+      "GET /admin/users": () => ({
+        body: {
+          data: {
+            total: 1,
+            page: 1,
+            pages: 1,
+            users: [{
+              id: "u2",
+              email: "owner@kmanage.bj",
+              fullName: "Commerçant",
+              phone: "01020304",
+              isActive: true,
+              isPlatformAdmin: false,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              businessCount: 1,
+            }],
+          },
+        },
+      }),
+      "GET /admin/users/u2": () => ({
+        body: {
+          data: {
+            id: "u2",
+            email: "owner@kmanage.bj",
+            fullName: "Commerçant",
+            phone: "01020304",
+            isActive: true,
+            isPlatformAdmin: false,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            businesses: [{
+              id: "b1",
+              name: "Boutique Test",
+              currency: "XOF",
+              phone: "01000000",
+              memberSince: "2026-01-01T00:00:00.000Z",
+              role: "owner",
+              subscription: {
+                status: "trial",
+                trialStartedAt: "2026-01-01T00:00:00.000Z",
+                trialEndsAt: "2026-01-22T00:00:00.000Z",
+              },
+            }],
+          },
+        },
+      }),
+    });
+    renderApp(<App />, "/admin/users");
+    await userEvent.click(await screen.findByRole("link", { name: "Détails" }));
+    expect(await screen.findByRole("heading", { name: "Commerçant" })).toBeInTheDocument();
+    expect(screen.getByText("Boutique Test")).toBeInTheDocument();
+    expect(screen.getByText("01000000")).toBeInTheDocument();
+  });
   it("redirige immédiatement après inscription vers la création de boutique", async () => {
     mockApi({
       ...notLogged,

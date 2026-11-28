@@ -34,6 +34,7 @@ export const routePrefetch: Record<string, () => Promise<unknown>> = {
   "/admin/payments": () => import("./pages/admin/AdminPayments"),
   "/admin/businesses": () => import("./pages/admin/AdminBusinesses"),
   "/admin/users": () => import("./pages/admin/AdminUsers"),
+  "/admin/customers": () => import("./pages/admin/AdminCustomers"),
   "/admin/config": () => import("./pages/admin/AdminConfig"),
 };
 
@@ -43,6 +44,9 @@ const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
 const AdminBusinesses = lazy(() => import("./pages/admin/AdminBusinesses"));
 const AdminBusinessDetail = lazy(() => import("./pages/admin/AdminBusinessDetail"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminUserDetail = lazy(() => import("./pages/admin/AdminUserDetail"));
+const AdminCustomers = lazy(() => import("./pages/admin/AdminCustomers"));
+const AdminCustomerDetail = lazy(() => import("./pages/admin/AdminCustomerDetail"));
 const AdminConfig = lazy(() => import("./pages/admin/AdminConfig"));
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -121,6 +125,9 @@ export default function App() {
           <Route path="businesses" element={<AdminBusinesses />} />
           <Route path="businesses/:id" element={<AdminBusinessDetail />} />
           <Route path="users" element={<AdminUsers />} />
+          <Route path="users/:id" element={<AdminUserDetail />} />
+          <Route path="customers" element={<AdminCustomers />} />
+          <Route path="customers/:id" element={<AdminCustomerDetail />} />
           <Route path="config" element={<AdminConfig />} />
         </Route>
         <Route element={<RequireAuth><Gate /></RequireAuth>}>

@@ -90,6 +90,37 @@ run("API K-Manage (integration)", () => {
       expect((await admin.get("/catalog/products")).status).toBe(404);
       expect((await admin.get("/admin/stats")).status).toBe(200);
       expect((await owner.get("/admin/stats")).status).toBe(403);
+      const businesses = await admin.get("/admin/businesses");
+      const listed = businesses.body.data.businesses.find((business: { id: string }) => business.id === owner.businessId);
+      expect(listed).toBeDefined();
+      const detail = await admin.get(`/admin/businesses/${listed.id}`);
+      expect(detail.status).toBe(200);
+    });
+    it("le super admin consulte les clients finaux en lecture seule et sans les couts d'achat", async () => {
+      const customer = await owner.post("/parties/customers", { name: "Client Global", phone: "+22901020304" });
+      const product = await mkProduct(owner, { salePrice: 2500, costPrice: 1700 });
+      const sale = await owner.post("/sales", {
+        customerId: customer.body.data.id,
+        lines: [{ productId: product.id, quantity: 1 }],
+        payments: [{ method: "cash", amount: 2000 }],
+      });
+      expect(sale.status).toBe(201);
+
+      const { User } = await import("../src/modules/auth/models.js");
+      const admin = await new Client(ctx.app).register("CustomerAdmin");
+      await User.updateOne({ email: admin.email }, { isPlatformAdmin: true });
+
+      const listing = await admin.get("/admin/customers?q=Client%20Global");
+      expect(listing.status).toBe(200);
+      const listed = listing.body.data.customers.find((item: { id: string }) => item.id === customer.body.data.id);
+      expect(listed.businessName).toBe("Boutique Alice");
+      expect(listed.summary).toMatchObject({ completedSales: 1, totalSpent: 2500, balance: 500 });
+
+      const detail = await admin.get(`/admin/customers/${customer.body.data.id}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.data.sales[0].lines[0].unitCost).toBeUndefined();
+      expect((await owner.get("/admin/customers")).status).toBe(403);
+      expect((await admin.patch(`/admin/customers/${customer.body.data.id}`, { name: "Modification refusée" })).status).toBe(404);
     });
   });
 

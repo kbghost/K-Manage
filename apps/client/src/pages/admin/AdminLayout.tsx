@@ -20,7 +20,8 @@ const ADMIN_NAV = [
   { to: "/admin", label: "Vue d'ensemble", icon: LayoutDashboard, end: true },
   { to: "/admin/payments", label: "Paiements manuels", icon: CreditCard },
   { to: "/admin/businesses", label: "Boutiques", icon: Store },
-  { to: "/admin/users", label: "Utilisateurs", icon: Users },
+  { to: "/admin/users", label: "Comptes commerçants", icon: Users },
+  { to: "/admin/customers", label: "Clients des boutiques", icon: Users },
   { to: "/admin/config", label: "Configuration", icon: Settings },
 ];
 

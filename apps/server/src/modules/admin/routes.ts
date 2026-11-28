@@ -1,12 +1,16 @@
 import { Router, type RequestHandler } from "express";
+import { Types } from "mongoose";
 import { z } from "zod";
 import { ah } from "../../utils/async-handler.js";
 import { requireAuth, invalidateUserAuthCache } from "../../middleware/auth.js";
 import { AppError, forbidden, notFound } from "../../utils/errors.js";
 import { send } from "../../utils/http.js";
+import { escapeRegex, oid, pageQuery } from "../../utils/pagination.js";
 import { User } from "../auth/models.js";
 import { Business, Membership } from "../businesses/models.js";
 import { Subscription, BillingPayment } from "../billing/models.js";
+import { Customer } from "../parties/models.js";
+import { Payment, Sale } from "../sales/models.js";
 import { PlatformConfig } from "./models.js";
 import {
   applyAdminSubscriptionAction,
@@ -26,6 +30,57 @@ const subscriptionActionSchema = z.object({
   months: z.coerce.number().int().min(1).max(36).optional(),
   note: z.string().trim().max(300).optional(),
 });
+
+type CustomerSalesSummary = {
+  _id: { customerId: Types.ObjectId; businessId: Types.ObjectId };
+  completedSales: number;
+  totalSpent: number;
+  balance: number;
+};
+
+async function getCustomerSalesSummary(customerIds: Types.ObjectId[], businessIds: Types.ObjectId[]) {
+  if (customerIds.length === 0) return new Map<string, Omit<CustomerSalesSummary, "_id">>();
+  const rows = await Sale.aggregate<CustomerSalesSummary>([
+    { $match: { customerId: { $in: customerIds }, businessId: { $in: businessIds } } },
+    {
+      $group: {
+        _id: { customerId: "$customerId", businessId: "$businessId" },
+        completedSales: { $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] } },
+        totalSpent: {
+          $sum: {
+            $cond: [
+              { $eq: ["$status", "completed"] },
+              { $max: [0, { $subtract: ["$total", { $ifNull: ["$refundedTotal", 0] }] }] },
+              0,
+            ],
+          },
+        },
+        balance: {
+          $sum: {
+            $cond: [
+              { $eq: ["$status", "completed"] },
+              {
+                $max: [
+                  0,
+                  {
+                    $subtract: [
+                      { $subtract: ["$total", { $ifNull: ["$refundedTotal", 0] }] },
+                      { $ifNull: ["$paidAmount", 0] },
+                    ],
+                  },
+                ],
+              },
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+  return new Map(
+    rows.map(({ _id, ...summary }) => [`${String(_id.businessId)}:${String(_id.customerId)}`, summary]),
+  );
+}
 
 /**
  * Administration de plateforme : volumes et etat des comptes UNIQUEMENT.
@@ -141,7 +196,7 @@ export function adminRouter() {
       const businessIds = memberships.map((m) => m.businessId);
       const [businesses, subscriptions] = await Promise.all([
         Business.find({ _id: { $in: businessIds } })
-          .select("name currency createdAt ownerId")
+          .select("name currency address phone email createdAt ownerId")
           .lean(),
         Subscription.find({ businessId: { $in: businessIds } })
           .select("businessId trialStartedAt trialEndsAt currentPeriodStartsAt currentPeriodEndsAt manualSuspended")
@@ -156,11 +211,120 @@ export function adminRouter() {
         businesses: memberships.map((m) => {
           const sub = subMap.get(String(m.businessId));
           return {
+            id: String(m.businessId),
             ...bizMap.get(String(m.businessId)),
             role: m.role,
+            memberSince: m.createdAt,
             subscription: sub ? subscriptionView(sub) : null,
           };
         }),
+      });
+    }),
+  );
+
+  /* ─── Répertoire global des clients finaux (lecture seule) ─── */
+  r.get(
+    "/customers",
+    ah(async (req, res) => {
+      const filters = pageQuery.extend({
+        businessId: oid.optional(),
+        status: z.enum(["active", "archived", "all"]).default("all"),
+      }).parse(req.query);
+      const filter: Record<string, unknown> = {};
+      if (filters.businessId) filter.businessId = filters.businessId;
+      if (filters.status !== "all") filter.status = filters.status;
+      if (filters.q) {
+        const search = new RegExp(escapeRegex(filters.q), "i");
+        filter.$or = [{ name: search }, { phone: search }, { email: search }];
+      }
+
+      const [customers, total] = await Promise.all([
+        Customer.find(filter)
+          .select("businessId name phone email address notes status createdAt updatedAt")
+          .sort({ createdAt: -1, _id: -1 })
+          .skip((filters.page - 1) * filters.limit)
+          .limit(filters.limit)
+          .lean(),
+        Customer.countDocuments(filter),
+      ]);
+      const businessIds = [...new Map(customers.map((customer) => [String(customer.businessId), customer.businessId])).values()];
+      const [businesses, salesSummary] = await Promise.all([
+        Business.find({ _id: { $in: businessIds } }).select("name").lean(),
+        getCustomerSalesSummary(customers.map((customer) => customer._id), businessIds),
+      ]);
+      const businessNames = new Map(businesses.map((business) => [String(business._id), business.name]));
+
+      send(res, {
+        total,
+        page: filters.page,
+        limit: filters.limit,
+        pages: Math.max(1, Math.ceil(total / filters.limit)),
+        customers: customers.map((customer) => ({
+          ...customer,
+          businessName: businessNames.get(String(customer.businessId)) ?? "Boutique introuvable",
+          summary: salesSummary.get(`${String(customer.businessId)}:${String(customer._id)}`) ?? {
+            completedSales: 0,
+            totalSpent: 0,
+            balance: 0,
+          },
+        })),
+      });
+    }),
+  );
+
+  r.get(
+    "/customers/:id",
+    ah(async (req, res) => {
+      const id = oid.parse(String(req.params["id"]));
+      const history = z.object({
+        salesPage: z.coerce.number().int().min(1).default(1),
+        paymentsPage: z.coerce.number().int().min(1).default(1),
+      }).parse(req.query);
+      const historyLimit = 25;
+      const customer = await Customer.findById(id)
+        .select("businessId name phone email address notes status createdAt updatedAt")
+        .lean();
+      if (!customer) throw notFound("Client introuvable");
+
+      const [business, salesSummary, sales, salesTotal, payments, paymentsTotal] = await Promise.all([
+        Business.findById(customer.businessId).select("name").lean(),
+        getCustomerSalesSummary([customer._id], [customer.businessId]),
+        Sale.find({ businessId: customer.businessId, customerId: customer._id })
+          .select("number lines.name lines.sku lines.quantityMilli lines.unitPrice lines.total lines.refundedQtyMilli lines.refundedValue subtotal discount total paidAmount refundedTotal status createdAt refunds.date refunds.reason refunds.value refunds.cashRefund")
+          .sort({ createdAt: -1 })
+          .skip((history.salesPage - 1) * historyLimit)
+          .limit(historyLimit)
+          .lean(),
+        Sale.countDocuments({ businessId: customer.businessId, customerId: customer._id }),
+        Payment.find({ businessId: customer.businessId, customerId: customer._id })
+          .select("kind direction method amount saleId note createdAt")
+          .sort({ createdAt: -1 })
+          .skip((history.paymentsPage - 1) * historyLimit)
+          .limit(historyLimit)
+          .lean(),
+        Payment.countDocuments({ businessId: customer.businessId, customerId: customer._id }),
+      ]);
+
+      send(res, {
+        customer,
+        business: business ? { id: String(business._id), name: business.name } : null,
+        summary: salesSummary.get(`${String(customer.businessId)}:${String(customer._id)}`) ?? {
+          completedSales: 0,
+          totalSpent: 0,
+          balance: 0,
+        },
+        salesMeta: {
+          total: salesTotal,
+          page: history.salesPage,
+          pages: Math.max(1, Math.ceil(salesTotal / historyLimit)),
+        },
+        sales,
+        paymentsMeta: {
+          total: paymentsTotal,
+          page: history.paymentsPage,
+          pages: Math.max(1, Math.ceil(paymentsTotal / historyLimit)),
+        },
+        payments,
       });
     }),
   );

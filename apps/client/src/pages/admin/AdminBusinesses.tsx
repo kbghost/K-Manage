@@ -6,7 +6,7 @@ import { api } from "../../lib/api";
 import { Button, Card, PageHeader, Spinner, errMsg } from "../../components/ui";
 
 interface AdminBusinessItem {
-  _id: string;
+  id: string;
   name: string;
   currency: string;
   createdAt: string;
@@ -110,7 +110,7 @@ export default function AdminBusinesses() {
                 {query.data.businesses.map((b) => {
                   const badge = STATUS_BADGE[b.subscriptionStatus] ?? { label: "Aucun", cls: "bg-slate-100 text-slate-600" };
                   return (
-                    <tr key={b._id} className="hover:bg-slate-50/70">
+                    <tr key={b.id} className="hover:bg-slate-50/70">
                       <td className="py-3 pr-4 font-bold text-slate-900">{b.name}</td>
                       <td className="py-3 pr-4 text-xs text-slate-600">
                         <p className="font-medium text-slate-800">{b.ownerName || "—"}</p>
@@ -126,7 +126,7 @@ export default function AdminBusinesses() {
                       </td>
                       <td className="py-3 pr-4 text-xs text-slate-500">{date(b.createdAt)}</td>
                       <td className="py-3 text-right">
-                        <Link to={`/admin/businesses/${b._id}`}>
+                        <Link to={`/admin/businesses/${b.id}`}>
                           <Button size="sm" variant="secondary">
                             Gérer <ArrowRight className="size-3.5" />
                           </Button>

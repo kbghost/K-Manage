@@ -6,7 +6,7 @@ import { api } from "../../lib/api";
 import { Button, Card, Input, Modal, PageHeader, Spinner, errMsg } from "../../components/ui";
 
 interface AdminPayment {
-  _id: string;
+  id: string;
   reference: string;
   businessId: string;
   businessName: string;
@@ -124,7 +124,7 @@ export default function AdminPayments() {
         ) : (
           <div className="divide-y divide-slate-100">
             {query.data.payments.map((p) => (
-              <div key={p._id} className="flex flex-wrap items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
+              <div key={p.id} className="flex flex-wrap items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
@@ -166,8 +166,8 @@ export default function AdminPayments() {
                   <div className="flex items-center gap-2">
                     <Button
                       size="sm"
-                      loading={approve.isPending && approve.variables === p._id}
-                      onClick={() => approve.mutate(p._id)}
+                      loading={approve.isPending && approve.variables === p.id}
+                      onClick={() => approve.mutate(p.id)}
                     >
                       <CheckCircle2 className="size-4" /> Valider
                     </Button>
@@ -222,7 +222,7 @@ export default function AdminPayments() {
             <Button
               variant="danger"
               loading={reject.isPending}
-              onClick={() => rejectTarget && reject.mutate({ id: rejectTarget._id, reason: rejectReason })}
+              onClick={() => rejectTarget && reject.mutate({ id: rejectTarget.id, reason: rejectReason })}
             >
               Confirmer le rejet
             </Button>
