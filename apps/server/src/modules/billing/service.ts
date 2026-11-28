@@ -4,11 +4,64 @@ import { runTx } from "../../db/tx.js";
 import { Business, Membership } from "../businesses/models.js";
 import { User } from "../auth/models.js";
 import { Subscription, BillingPayment } from "./models.js";
+import { PlatformConfig } from "../admin/models.js";
 import { AppError, forbidden, notFound } from "../../utils/errors.js";
 import type { Env } from "../../config/env.js";
 import { sendMail } from "../../utils/mailer.js";
+import { TtlCache } from "../../utils/cache.js";
 
 export const MONTHLY_PRICE = 7000;
+export const TRIAL_DAYS = 21;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const subCache = new TtlCache<NonNullable<Awaited<ReturnType<typeof ensureSubscription>>>>(15_000, 2000);
+const configCache = new TtlCache<{
+  trialDays: number;
+  monthlyPrice: number;
+  manualPaymentEnabled: boolean;
+  paymentInstructions: string;
+  mtnMomoNumber: string;
+  moovMoneyNumber: string;
+  celtiisNumber: string;
+  supportPhone: string;
+  supportEmail: string;
+}>(60_000, 5);
+
+export function invalidateSubscriptionCache(businessId: Types.ObjectId | string) {
+  subCache.delete(String(businessId));
+}
+
+export function invalidatePlatformConfigCache() {
+  configCache.clear();
+}
+
+export async function getPlatformConfig() {
+  const cached = configCache.get("default");
+  if (cached) return cached;
+  let doc = await PlatformConfig.findOne({ key: "default" }).lean();
+  if (!doc) {
+    try {
+      doc = (await PlatformConfig.create({ key: "default" })).toObject();
+    } catch {
+      doc = await PlatformConfig.findOne({ key: "default" }).lean();
+    }
+  }
+  const value = {
+    trialDays: doc?.trialDays ?? TRIAL_DAYS,
+    monthlyPrice: doc?.monthlyPrice ?? MONTHLY_PRICE,
+    manualPaymentEnabled: doc?.manualPaymentEnabled ?? true,
+    paymentInstructions:
+      doc?.paymentInstructions ??
+      "Effectuez votre règlement Mobile Money puis soumettez votre demande ci-dessous. L'administrateur validera votre abonnement dès vérification.",
+    mtnMomoNumber: doc?.mtnMomoNumber ?? "",
+    moovMoneyNumber: doc?.moovMoneyNumber ?? "",
+    celtiisNumber: doc?.celtiisNumber ?? "",
+    supportPhone: doc?.supportPhone ?? "",
+    supportEmail: doc?.supportEmail ?? "",
+  };
+  configCache.set("default", value);
+  return value;
+}
 
 export function phoneForFedaPay(value: string): { number: number; country: string } {
   const digits = value.replace(/\D/g, "");
@@ -42,53 +95,76 @@ export function phoneForFedaPay(value: string): { number: number; country: strin
   throw new AppError(400, "INVALID_PHONE", "Saisissez un numéro de téléphone valide (8 à 10 chiffres, avec ou sans indicatif pays).");
 }
 
-export function addOneMonth(date: Date) {
+export function addDays(date: Date, days: number) {
+  return new Date(date.getTime() + days * DAY_MS);
+}
+
+export function addMonths(date: Date, months: number) {
   const result = new Date(date);
   const day = result.getUTCDate();
   result.setUTCDate(1);
-  result.setUTCMonth(result.getUTCMonth() + 1);
+  result.setUTCMonth(result.getUTCMonth() + months);
   const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
   result.setUTCDate(Math.min(day, lastDay));
   return result;
+}
+
+export function addOneMonth(date: Date) {
+  return addMonths(date, 1);
 }
 
 export function paidPeriodAfterPayment(
   paidAt: Date,
   trialEndsAt: Date,
   currentPeriodEndsAt?: Date | null,
+  months = 1,
 ) {
   const startsAt = [paidAt, trialEndsAt, currentPeriodEndsAt]
     .filter((date): date is Date => date instanceof Date)
     .reduce((latest, date) => date > latest ? date : latest, paidAt);
-  return { startsAt, endsAt: addOneMonth(startsAt) };
+  return { startsAt, endsAt: addMonths(startsAt, months) };
 }
 
-export async function ensureSubscription(businessId: Types.ObjectId, createdAt: Date) {
+export async function ensureSubscription(businessId: Types.ObjectId, createdAt: Date, trialDays = TRIAL_DAYS) {
   const trialStartedAt = new Date(createdAt);
-  return Subscription.findOneAndUpdate(
+  const doc = await Subscription.findOneAndUpdate(
     { businessId },
-    { $setOnInsert: { businessId, trialStartedAt, trialEndsAt: addOneMonth(trialStartedAt) } },
+    { $setOnInsert: { businessId, trialStartedAt, trialEndsAt: addDays(trialStartedAt, trialDays) } },
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
   );
+  if (doc) subCache.set(String(businessId), doc);
+  return doc;
 }
 
-export function subscriptionView(subscription: NonNullable<Awaited<ReturnType<typeof ensureSubscription>>>, now = new Date()) {
+export function subscriptionView(
+  subscription: {
+    trialStartedAt: Date;
+    trialEndsAt: Date;
+    currentPeriodStartsAt?: Date | null;
+    currentPeriodEndsAt?: Date | null;
+    manualSuspended?: boolean | null;
+  },
+  now = new Date(),
+  monthlyPrice = MONTHLY_PRICE,
+) {
+  const suspendedByAdmin = !!subscription.manualSuspended;
   const paidUntil = subscription.currentPeriodEndsAt;
   const paidFrom = subscription.currentPeriodStartsAt;
-  const paidPeriodActive = !!paidUntil && paidUntil > now && (!paidFrom || paidFrom <= now);
-  const status = paidPeriodActive ? "active" : subscription.trialEndsAt > now ? "trial" : "expired";
+  const paidPeriodActive = !suspendedByAdmin && !!paidUntil && paidUntil > now && (!paidFrom || paidFrom <= now);
+  const status = suspendedByAdmin ? "expired" : paidPeriodActive ? "active" : subscription.trialEndsAt > now ? "trial" : "expired";
   const accessUntil = status === "active" ? paidUntil! : status === "trial" ? subscription.trialEndsAt : null;
-  const daysRemaining = accessUntil ? Math.max(0, Math.ceil((accessUntil.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))) : 0;
+  const daysRemaining = accessUntil ? Math.max(0, Math.ceil((accessUntil.getTime() - now.getTime()) / DAY_MS)) : 0;
   return {
     status,
     access: status !== "expired",
+    suspendedByAdmin,
     trialStartedAt: subscription.trialStartedAt,
     trialEndsAt: subscription.trialEndsAt,
     currentPeriodStartsAt: paidFrom ?? null,
     currentPeriodEndsAt: paidUntil ?? null,
     accessUntil,
     daysRemaining,
-    monthlyPrice: MONTHLY_PRICE,
+    monthlyPrice,
     currency: "XOF" as const,
   };
 }
@@ -268,14 +344,175 @@ export async function verifyWebhookAndApply(env: Env, payload: unknown): Promise
     );
     if (!updated) throw new AppError(500, "SUBSCRIPTION_UPDATE_FAILED", "Impossible de prolonger l'abonnement après le paiement.");
   });
+  invalidateSubscriptionCache(payment.businessId);
   const confirmed = await BillingPayment.exists({ _id: payment._id, status: "paid" });
   return confirmed ? "paid" : "pending";
 }
 
 export async function subscriptionForBusiness(businessId: Types.ObjectId) {
-  const business = await Business.findById(businessId);
+  const cached = subCache.get(String(businessId));
+  if (cached) return cached;
+  const existing = await Subscription.findOne({ businessId }).lean();
+  if (existing) {
+    subCache.set(String(businessId), existing as never);
+    return existing as NonNullable<Awaited<ReturnType<typeof ensureSubscription>>>;
+  }
+  const business = await Business.findById(businessId).select("createdAt").lean();
   if (!business) throw notFound("Commerce introuvable");
-  return ensureSubscription(business._id, business.createdAt);
+  const cfg = await getPlatformConfig();
+  return ensureSubscription(business._id, business.createdAt, cfg.trialDays);
+}
+
+export async function createManualBillingRequest(input: {
+  businessId: Types.ObjectId;
+  userId: Types.ObjectId;
+  months: number;
+  paymentChannel: string;
+  payerPhone: string;
+  transactionRef?: string;
+  note?: string;
+  idempotencyKey?: string;
+}) {
+  const cfg = await getPlatformConfig();
+  const subscription = await subscriptionForBusiness(input.businessId);
+  const scopedKey = input.idempotencyKey ? `${input.businessId.toString()}:${input.idempotencyKey}` : undefined;
+  if (scopedKey) {
+    const existing = await BillingPayment.findOne({ idempotencyKey: scopedKey }).lean();
+    if (existing) return existing;
+  }
+  const pendingCount = await BillingPayment.countDocuments({ businessId: input.businessId, status: "pending" });
+  if (pendingCount >= 5) {
+    throw new AppError(409, "TOO_MANY_PENDING", "Vous avez déjà plusieurs demandes en attente de validation. Contactez l'administrateur.");
+  }
+  const reference = `KM-MAN-${randomUUID().slice(0, 8).toUpperCase()}`;
+  const amount = cfg.monthlyPrice * input.months;
+  const payment = await BillingPayment.create({
+    businessId: input.businessId,
+    subscriptionId: subscription._id,
+    reference,
+    ...(scopedKey ? { idempotencyKey: scopedKey } : {}),
+    method: "manual",
+    paymentChannel: input.paymentChannel,
+    payerPhone: input.payerPhone,
+    transactionRef: input.transactionRef,
+    note: input.note,
+    months: input.months,
+    amount,
+    currency: "XOF",
+    status: "pending",
+    requestedBy: input.userId,
+  });
+  return payment.toObject();
+}
+
+export async function approveManualBillingRequest(paymentId: Types.ObjectId | string, adminUserId: Types.ObjectId) {
+  const payment = await BillingPayment.findById(paymentId);
+  if (!payment) throw notFound("Demande de paiement introuvable");
+  if (payment.status === "paid") throw new AppError(409, "ALREADY_PAID", "Cette demande a déjà été validée.");
+  if (payment.status !== "pending") throw new AppError(409, "INVALID_STATUS", "Seule une demande en attente peut être validée.");
+
+  const subscription = await subscriptionForBusiness(payment.businessId);
+  const now = new Date();
+  const months = Math.max(1, payment.months ?? 1);
+  const baseDate = subscription.currentPeriodEndsAt && subscription.currentPeriodEndsAt > now
+    ? subscription.currentPeriodEndsAt
+    : now;
+  const nextEndsAt = addMonths(baseDate, months);
+  const nextStartsAt = subscription.currentPeriodStartsAt && subscription.currentPeriodEndsAt && subscription.currentPeriodEndsAt > now
+    ? subscription.currentPeriodStartsAt
+    : now;
+
+  await BillingPayment.updateOne(
+    { _id: payment._id, status: "pending" },
+    { $set: { status: "paid", paidAt: now, validatedAt: now, validatedBy: adminUserId } },
+  );
+  await Subscription.updateOne(
+    { _id: subscription._id },
+    { $set: { currentPeriodStartsAt: nextStartsAt, currentPeriodEndsAt: nextEndsAt, manualSuspended: false } },
+  );
+  invalidateSubscriptionCache(payment.businessId);
+  return { businessId: payment.businessId, reference: payment.reference, amount: payment.amount, months, endsAt: nextEndsAt };
+}
+
+export async function rejectManualBillingRequest(paymentId: Types.ObjectId | string, adminUserId: Types.ObjectId, reason?: string) {
+  const payment = await BillingPayment.findOneAndUpdate(
+    { _id: paymentId, status: "pending" },
+    { $set: { status: "rejected", validatedBy: adminUserId, validatedAt: new Date(), rejectedReason: reason || "Paiement non vérifié" } },
+    { returnDocument: "after" },
+  );
+  if (!payment) throw new AppError(404, "NOT_FOUND", "Demande en attente introuvable");
+  return payment.toObject();
+}
+
+export async function applyAdminSubscriptionAction(
+  businessId: Types.ObjectId,
+  adminUserId: Types.ObjectId,
+  input: {
+    action: "activate" | "extend_trial" | "suspend" | "unsuspend" | "expire";
+    months?: number;
+    days?: number;
+    note?: string;
+    recordPayment?: boolean;
+    paymentChannel?: string;
+  },
+) {
+  const sub = await subscriptionForBusiness(businessId);
+  const now = new Date();
+  if (input.action === "activate") {
+    const months = input.months ?? 1;
+    const base = sub.currentPeriodEndsAt && sub.currentPeriodEndsAt > now ? sub.currentPeriodEndsAt : now;
+    const endsAt = input.days ? addDays(base, input.days) : addMonths(base, months);
+    const startsAt = sub.currentPeriodStartsAt && sub.currentPeriodEndsAt && sub.currentPeriodEndsAt > now ? sub.currentPeriodStartsAt : now;
+    await Subscription.updateOne(
+      { _id: sub._id },
+      { $set: { currentPeriodStartsAt: startsAt, currentPeriodEndsAt: endsAt, manualSuspended: false, ...(input.note !== undefined ? { adminNote: input.note } : {}) } },
+    );
+    if (input.recordPayment !== false) {
+      const cfg = await getPlatformConfig();
+      await BillingPayment.create({
+        businessId,
+        subscriptionId: sub._id,
+        reference: `KM-ADM-${randomUUID().slice(0, 8).toUpperCase()}`,
+        method: "manual",
+        paymentChannel: input.paymentChannel || "Validation administrateur",
+        note: input.note || "Activation manuelle par l'administrateur",
+        months,
+        amount: cfg.monthlyPrice * months,
+        currency: "XOF",
+        status: "paid",
+        validatedBy: adminUserId,
+        validatedAt: now,
+        paidAt: now,
+      });
+    }
+  } else if (input.action === "extend_trial") {
+    const days = input.days ?? 7;
+    const base = sub.trialEndsAt > now ? sub.trialEndsAt : now;
+    await Subscription.updateOne(
+      { _id: sub._id },
+      { $set: { trialEndsAt: addDays(base, days), manualSuspended: false, ...(input.note !== undefined ? { adminNote: input.note } : {}) } },
+    );
+  } else if (input.action === "suspend") {
+    await Subscription.updateOne(
+      { _id: sub._id },
+      { $set: { manualSuspended: true, ...(input.note !== undefined ? { adminNote: input.note } : {}) } },
+    );
+  } else if (input.action === "unsuspend") {
+    await Subscription.updateOne(
+      { _id: sub._id },
+      { $set: { manualSuspended: false, ...(input.note !== undefined ? { adminNote: input.note } : {}) } },
+    );
+  } else if (input.action === "expire") {
+    const past = new Date(now.getTime() - 1000);
+    await Subscription.updateOne(
+      { _id: sub._id },
+      { $set: { trialEndsAt: past, currentPeriodEndsAt: past, ...(input.note !== undefined ? { adminNote: input.note } : {}) } },
+    );
+  }
+  invalidateSubscriptionCache(businessId);
+  const updated = await Subscription.findById(sub._id).lean();
+  const cfg = await getPlatformConfig();
+  return subscriptionView(updated!, new Date(), cfg.monthlyPrice);
 }
 
 export async function accountForPayment(userId: Types.ObjectId) {
@@ -283,8 +520,6 @@ export async function accountForPayment(userId: Types.ObjectId) {
   if (!user) throw notFound("Compte introuvable");
   return user;
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function sendBillingReminders(env: Env, now = new Date()) {
   if (!env.SMTP_URL) return;

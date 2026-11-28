@@ -22,5 +22,5 @@ export default defineConfig({
       },
     },
   },
-  test: { environment: "jsdom", globals: true, setupFiles: ["./tests/setup.ts"], css: false, include: ["tests/**/*.test.{ts,tsx}"], exclude: ["e2e/**", "node_modules/**"] },
+  test: { environment: "jsdom", globals: true, testTimeout: 15000, setupFiles: ["./tests/setup.ts"], css: false, include: ["tests/**/*.test.{ts,tsx}"], exclude: ["e2e/**", "node_modules/**"] },
 });

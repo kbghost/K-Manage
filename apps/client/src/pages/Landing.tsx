@@ -54,12 +54,12 @@ const FAQS = [
     a: "Oui. K-Manage fonctionne directement dans votre navigateur sur smartphone Android, iPhone, tablette et ordinateur, sans installation complexe.",
   },
   {
-    q: "Comment fonctionne le mois d'essai gratuit ?",
-    a: "Dès que vous créez votre boutique, vous profitez de 1 mois d'essai gratuit avec accès à toutes les fonctionnalités. Aucune carte bancaire n'est demandée.",
+    q: "Comment fonctionne l'essai gratuit de 21 jours ?",
+    a: "Dès que vous créez votre boutique, vous profitez de 21 jours d'essai gratuit avec accès à toutes les fonctionnalités. Aucune carte bancaire n'est demandée.",
   },
   {
     q: "Que se passe-t-il après l'essai gratuit ?",
-    a: "L'abonnement est de 7 000 FCFA / mois par boutique. Vous renouvelez manuellement quand vous le souhaitez via FedaPay (MTN Moov Money, Mobile Money ou carte), sans prélèvement automatique.",
+    a: "L'abonnement est de 7 000 FCFA / mois par boutique. Après les 21 jours, l'accès est bloqué jusqu'au règlement par Mobile Money (MTN MoMo, Moov Money, Celtiis) et validation par l'administrateur.",
   },
   {
     q: "Mes employés peuvent-ils utiliser l'application sans voir mes bénéfices ?",
@@ -240,7 +240,7 @@ export default function Landing({ defaultSection }: { defaultSection?: "details"
       {/* Barre d'annonce sobre */}
       <div className="bg-emerald-900 px-4 py-2 text-center text-xs text-emerald-50">
         <div className="mx-auto flex max-w-6xl items-center justify-center gap-2 flex-wrap">
-          <span className="font-semibold">30 jours d’essai offert sans carte bancaire</span>
+          <span className="font-semibold">21 jours d’essai offert sans carte bancaire</span>
           <span className="hidden sm:inline text-emerald-300">·</span>
           <span className="hidden sm:inline text-emerald-100">Tarif unique et transparent via FedaPay</span>
           <Link to="/register" className="ml-1 font-semibold underline underline-offset-2 hover:text-white">
@@ -338,7 +338,7 @@ export default function Landing({ defaultSection }: { defaultSection?: "details"
                 </button>
               </div>
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-600">
-                <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="size-4 text-emerald-600" /> 30 jours d’essai offert</span>
+                <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="size-4 text-emerald-600" /> 21 jours d’essai offert</span>
                 <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="size-4 text-emerald-600" /> Sans carte bancaire</span>
                 <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="size-4 text-emerald-600" /> Multi-employés & rôles</span>
               </div>
@@ -529,7 +529,7 @@ export default function Landing({ defaultSection }: { defaultSection?: "details"
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 pb-5">
                 <div>
                   <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-                    1 mois d’essai gratuit
+                    21 jours d’essai gratuit
                   </span>
                   <h3 className="mt-2 text-xl font-bold text-slate-900">Abonnement Boutique</h3>
                 </div>
@@ -586,7 +586,7 @@ export default function Landing({ defaultSection }: { defaultSection?: "details"
             <div className="mt-12 rounded-2xl bg-emerald-800 p-6 text-center text-white sm:p-10">
               <h2 className="text-2xl font-bold sm:text-3xl">Prêt à structurer votre boutique ?</h2>
               <p className="mx-auto mt-2.5 max-w-xl text-sm text-emerald-100 sm:text-base">
-                Créez votre compte en quelques secondes et testez K-Manage gratuitement pendant 30 jours.
+                Créez votre compte en quelques secondes et testez K-Manage gratuitement pendant 21 jours.
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <Link to="/register">
@@ -631,7 +631,7 @@ export default function Landing({ defaultSection }: { defaultSection?: "details"
         size="xl"
         footer={
           <div className="flex flex-wrap items-center justify-between w-full gap-3">
-            <p className="text-xs text-slate-500">1 mois d’essai gratuit, puis 7 000 FCFA / mois via FedaPay.</p>
+            <p className="text-xs text-slate-500">21 jours d’essai gratuit, puis 7 000 FCFA / mois (validation manuelle).</p>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => setDetailsOpen(false)}>Fermer</Button>
               <Link to="/register" onClick={() => setDetailsOpen(false)}>

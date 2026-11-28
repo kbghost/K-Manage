@@ -8,7 +8,7 @@ interface Ctx {
   businesses: BusinessSummary[]; business: Business | null; businessLoading: boolean;
   activeId: string | null; selectBusiness: (id: string) => void;
   can: (p: string) => boolean;
-  signIn: (path: "login" | "register", body: Record<string, unknown>) => Promise<void>;
+  signIn: (path: "login" | "register", body: Record<string, unknown>) => Promise<User>;
   signOut: () => Promise<void>;
 }
 const AuthCtx = createContext<Ctx | null>(null);
@@ -44,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session.setCsrf(data.csrfToken ?? null);
     qc.removeQueries({ predicate: (query) => query.queryKey[0] !== "me" });
     qc.setQueryData(["me"], data);
+    return data;
   }, [qc]);
   const signOut = useCallback(async () => {
     try { await api("POST", "/auth/logout"); } catch { /* deja deconnecte */ }

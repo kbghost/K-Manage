@@ -30,7 +30,20 @@ export const routePrefetch: Record<string, () => Promise<unknown>> = {
   "/audit": () => import("./pages/Audit"),
   "/profile": () => import("./pages/Profile"),
   "/billing": () => import("./pages/Billing"),
+  "/admin": () => import("./pages/admin/AdminDashboard"),
+  "/admin/payments": () => import("./pages/admin/AdminPayments"),
+  "/admin/businesses": () => import("./pages/admin/AdminBusinesses"),
+  "/admin/users": () => import("./pages/admin/AdminUsers"),
+  "/admin/config": () => import("./pages/admin/AdminConfig"),
 };
+
+const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
+const AdminBusinesses = lazy(() => import("./pages/admin/AdminBusinesses"));
+const AdminBusinessDetail = lazy(() => import("./pages/admin/AdminBusinessDetail"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminConfig = lazy(() => import("./pages/admin/AdminConfig"));
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Pos = lazy(() => import("./pages/Pos"));
@@ -57,7 +70,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 function PublicOnly({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <Spinner />;
-  return user ? <Navigate to="/" replace /> : <>{children}</>;
+  return user ? <Navigate to={user.isPlatformAdmin ? "/admin" : "/"} replace /> : <>{children}</>;
 }
 export function Guard({ perm, children }: { perm: string; children: ReactNode }) {
   const { can } = useAuth();
@@ -79,7 +92,10 @@ function Gate() {
   });
   if (!user) return <Navigate to="/login" replace />;
   if (businessLoading) return <Spinner />;
-  if (businesses.length === 0) return <div className="min-h-full p-4"><Onboarding /></div>;
+  if (businesses.length === 0) {
+    if (user.isPlatformAdmin) return <Navigate to="/admin" replace />;
+    return <div className="min-h-full p-4"><Onboarding /></div>;
+  }
   if (!business) return <Spinner />;
   if (billing.isLoading) return <Spinner label="Vérification de l’abonnement..." />;
   if (billing.isError || !billing.data) return <EmptyState title="Abonnement indisponible" text="Impossible de vérifier l’accès à cette boutique. Vérifiez votre connexion puis rechargez la page." action={<button className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white" onClick={() => void billing.refetch()}>Réessayer</button>} />;
@@ -99,6 +115,14 @@ export default function App() {
         <Route path="/welcome" element={<Landing />} />
         <Route path="/details" element={<Landing defaultSection="details" />} />
         <Route path="/tarifs" element={<Landing defaultSection="tarifs" />} />
+        <Route path="/admin" element={<RequireAuth><AdminLayout /></RequireAuth>}>
+          <Route index element={<AdminDashboard />} />
+          <Route path="payments" element={<AdminPayments />} />
+          <Route path="businesses" element={<AdminBusinesses />} />
+          <Route path="businesses/:id" element={<AdminBusinessDetail />} />
+          <Route path="users" element={<AdminUsers />} />
+          <Route path="config" element={<AdminConfig />} />
+        </Route>
         <Route element={<RequireAuth><Gate /></RequireAuth>}>
           <Route index element={<Home />} />
           <Route path="billing" element={<Billing />} />

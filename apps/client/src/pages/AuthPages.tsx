@@ -54,7 +54,7 @@ export function LoginPage() {
   const f = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
   return (
     <Shell title="Connexion" subtitle="Accedez a la gestion de votre commerce." footer={<>Pas encore de compte ? <Link className="font-medium text-brand-700 hover:underline" to="/register">Creer un compte</Link></>}>
-      <form noValidate onSubmit={f.handleSubmit(async (v) => { setError(""); try { await signIn("login", v); nav("/"); } catch (e) { setError(errMsg(e)); } })} className="space-y-4">
+      <form noValidate onSubmit={f.handleSubmit(async (v) => { setError(""); try { const u = await signIn("login", v); nav(u.isPlatformAdmin ? "/admin" : "/"); } catch (e) { setError(errMsg(e)); } })} className="space-y-4">
         {error && <Alert text={error} />}
         <Input label="Email" type="email" autoComplete="email" placeholder="votre@email.com" error={f.formState.errors.email?.message} {...f.register("email")} />
         <Field label="Mot de passe" error={f.formState.errors.password?.message}>

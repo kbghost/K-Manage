@@ -205,7 +205,7 @@ export default function AppShell() {
                 {menu && (
                   <motion.div initial={{ opacity: 0, y: -8, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.14 }} className="absolute right-0 z-40 mt-2 w-60 origin-top-right rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-xl" role="menu">
                     <p className="truncate px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{user?.email}{business ? ` — ${business.role}` : ""}</p>
-                    <NavLink to="/profile" onClick={() => setMenu(false)} className="block rounded-xl px-3 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200">Mon profil et sécurité</NavLink>
+                    <NavLink to="/profile" onClick={() => setMenu(false)} className="block rounded-xl px-3 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200">Mon profil et sécurité</NavLink>{user?.isPlatformAdmin && (<NavLink to="/admin" onClick={() => setMenu(false)} className="block rounded-xl px-3 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200">Administration</NavLink>)}
                     <button onClick={() => { setMenu(false); void signOut(); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"><LogOut className="size-5" />Se déconnecter</button>
                   </motion.div>
                 )}

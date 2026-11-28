@@ -20,7 +20,13 @@ const schema = z.object({
   DEMO_SEED_PASSWORD: z.string().min(10).max(200).optional(),
   FEDAPAY_SECRET_KEY: z.string().min(1).optional(),
   FEDAPAY_MODE: z.enum(["sandbox", "live"]).default("sandbox"),
+  ADMIN_EMAIL: z.string().email().optional(),
+  ADMIN_PASSWORD: z.string().min(8).max(200).optional(),
+  ADMIN_NAME: z.string().min(2).max(120).default("Super Admin K-Manage"),
 }).superRefine((env, ctx) => {
+  if ((env.ADMIN_EMAIL && !env.ADMIN_PASSWORD) || (!env.ADMIN_EMAIL && env.ADMIN_PASSWORD)) {
+    ctx.addIssue({ code: "custom", message: "ADMIN_EMAIL et ADMIN_PASSWORD doivent etre configures ensemble" });
+  }
   const cloudinaryValues = [env.CLOUDINARY_CLOUD_NAME, env.CLOUDINARY_API_KEY, env.CLOUDINARY_API_SECRET];
   if (cloudinaryValues.some(Boolean) && !cloudinaryValues.every(Boolean)) {
     ctx.addIssue({ code: "custom", message: "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY et CLOUDINARY_API_SECRET doivent etre configures ensemble" });

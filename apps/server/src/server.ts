@@ -4,6 +4,7 @@ import { createApp } from "./app.js";
 import { ensureTtlIndexes } from "./modules/auth/models.js";
 import { ensureProductIndexes } from "./modules/catalog/models.js";
 import { startBillingReminderJob } from "./modules/billing/service.js";
+import { ensurePlatformAdmin } from "./modules/admin/bootstrap.js";
 
 const env = loadEnv();
 await mongoose.connect(env.MONGODB_URI, {
@@ -14,6 +15,7 @@ await mongoose.connect(env.MONGODB_URI, {
   connectTimeoutMS: 10000,
 });
 await Promise.all(mongoose.modelNames().map((n) => mongoose.model(n).init()));
+await ensurePlatformAdmin(env);
 // Index avances (TTL des sessions, unicite partielle des codes-barres) : obligatoires sur MongoDB reel.
 // Certains moteurs compatibles (ex. FerretDB, utilise pour des essais) ne les supportent pas : simple avertissement hors production.
 for (const [name, create] of [["TTL sessions", ensureTtlIndexes], ["unicite des codes-barres", ensureProductIndexes]] as const) {

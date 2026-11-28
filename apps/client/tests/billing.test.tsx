@@ -9,7 +9,7 @@ describe("landing et abonnement", () => {
     renderApp(<App />, "/");
     expect(await screen.findByRole("heading", { name: "Tout votre commerce, au même endroit." })).toBeInTheDocument();
     expect(screen.getByText(/7 000/)).toBeInTheDocument();
-    expect(screen.getByText(/1 mois d’essai gratuit/)).toBeInTheDocument();
+    expect(screen.getByText(/21 jours d’essai gratuit/)).toBeInTheDocument();
   });
 
   it("affiche l'état de l'abonnement et le paiement FedaPay au propriétaire", async () => {

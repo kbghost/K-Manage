@@ -11,20 +11,41 @@ import {
 } from "../components/icons";
 import { api, ApiError, newKey } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { errMsg, Button, Card, Input, Modal, PageHeader, Spinner } from "../components/ui";
+import { errMsg, Button, Card, Input, Modal, PageHeader, Select, Spinner, Textarea } from "../components/ui";
 
 interface BillingPaymentItem {
+  id?: string;
   reference: string;
+  method?: "manual" | "fedapay";
+  paymentChannel?: string;
+  payerPhone?: string;
+  transactionRef?: string;
+  months?: number;
   amount: number;
   currency: string;
-  paidAt: string;
+  status: "pending" | "paid" | "failed" | "rejected";
+  paidAt: string | null;
+  createdAt?: string;
+  rejectedReason?: string;
+}
+
+interface ManualPaymentConfig {
+  enabled: boolean;
+  instructions: string;
+  mtnMomoNumber: string;
+  moovMoneyNumber: string;
+  celtiisNumber: string;
+  supportPhone: string;
+  supportEmail: string;
 }
 
 interface BillingInfo {
   status: "trial" | "active" | "expired";
   access: boolean;
+  suspendedByAdmin?: boolean;
   trialStartedAt: string;
   trialEndsAt: string;
+  trialDays?: number;
   currentPeriodEndsAt: string | null;
   accessUntil: string | null;
   daysRemaining?: number;
@@ -34,6 +55,7 @@ interface BillingInfo {
   isOwner: boolean;
   paymentConfigured: boolean;
   remindersConfigured?: boolean;
+  manualPayment?: ManualPaymentConfig;
   payments: BillingPaymentItem[];
 }
 
@@ -61,6 +83,15 @@ export default function Billing() {
   const [notice, setNotice] = useState("");
   const [selectedReceipt, setSelectedReceipt] = useState<BillingPaymentItem | null>(null);
   const checkoutIdempotencyKey = useRef(newKey());
+  const manualIdempotencyKey = useRef(newKey());
+
+  // Formulaire de demande de paiement manuel
+  const [channel, setChannel] = useState("MTN MoMo");
+  const [payerPhone, setPayerPhone] = useState("");
+  const [transactionRef, setTransactionRef] = useState("");
+  const [months, setMonths] = useState("1");
+  const [note, setNote] = useState("");
+  const [manualSuccess, setManualSuccess] = useState("");
 
   const billing = useQuery({
     queryKey: ["billing", activeId],
@@ -88,7 +119,7 @@ export default function Billing() {
               ? "Le paiement n’est pas encore confirmé par FedaPay. Patientez quelques instants puis cliquez sur 'Vérifier le paiement'."
               : result.access
                 ? "Votre abonnement est actif."
-                : "Aucun paiement confirmé pour le moment. Finalisez le paiement sur FedaPay puis réessayez.",
+                : "Aucun paiement confirmé pour le moment.",
       );
       if (result.paymentStatus !== "pending") {
         setParams(
@@ -107,6 +138,31 @@ export default function Billing() {
       refresh.mutate();
     }
   }, [params, activeId]);
+
+  const manualRequest = useMutation({
+    mutationFn: async () =>
+      (
+        await api(
+          "POST",
+          "/billing/request-manual",
+          {
+            months: Math.max(1, Number(months) || 1),
+            paymentChannel: channel,
+            payerPhone,
+            transactionRef: transactionRef.trim() || undefined,
+            note: note.trim() || undefined,
+          },
+          { idempotencyKey: manualIdempotencyKey.current },
+        )
+      ).data,
+    onSuccess: async () => {
+      manualIdempotencyKey.current = newKey();
+      setTransactionRef("");
+      setNote("");
+      setManualSuccess("Votre demande de paiement a été envoyée ! L'administrateur va la vérifier et activer votre boutique.");
+      await queryClient.invalidateQueries({ queryKey: ["billing", activeId] });
+    },
+  });
 
   const checkout = useMutation({
     mutationFn: async () =>
@@ -146,9 +202,9 @@ export default function Billing() {
   }
 
   const info = billing.data;
+  const trialDays = info.trialDays ?? 21;
   const error = checkout.error ?? refresh.error;
 
-  // Calcul du nombre de jours restants
   const now = new Date();
   const targetDate = info.status === "active" ? info.currentPeriodEndsAt : info.trialEndsAt;
   const daysLeft = targetDate
@@ -160,11 +216,13 @@ export default function Billing() {
     setPhone(`${code} ${raw}`);
   };
 
+  const manualCfg = info.manualPayment;
+
   return (
     <>
       <PageHeader
         title="Abonnement"
-        subtitle={`${info.businessName} · Gestion de la formule et des paiements FedaPay`}
+        subtitle={`${info.businessName} · Gestion de la formule et validation des paiements`}
       />
 
       <div className="grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
@@ -182,11 +240,13 @@ export default function Billing() {
                       : "bg-red-100 text-red-800"
                 }`}
               >
-                {info.status === "active"
-                  ? "Abonnement actif"
-                  : info.status === "trial"
-                    ? "Essai gratuit"
-                    : "Accès suspendu"}
+                {info.suspendedByAdmin
+                  ? "Compte suspendu"
+                  : info.status === "active"
+                    ? "Abonnement actif"
+                    : info.status === "trial"
+                      ? "Essai gratuit"
+                      : "Accès suspendu"}
               </span>
             }
           >
@@ -197,7 +257,7 @@ export default function Billing() {
                   <span className="ml-1 text-sm font-semibold text-slate-500">/ mois</span>
                 </p>
                 <p className="mt-2 text-sm text-slate-600">
-                  1 mois d’essai gratuit offert, puis renouvellement manuel de 7 000 FCFA/mois.
+                  {trialDays} jours d’essai gratuit offert, puis renouvellement de {money(info.monthlyPrice)}/mois validé par l’administrateur.
                 </p>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-right">
@@ -219,31 +279,33 @@ export default function Billing() {
               </div>
             </div>
 
-            {/* Notification d'état de l'essai */}
-            {info.status === "trial" && (
+            {info.status === "trial" && !info.suspendedByAdmin && (
               <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900 space-y-1">
                 <div className="flex items-center gap-2 font-bold">
                   <CalendarCheck className="size-5 text-amber-700 shrink-0" />
-                  <span>Période d’essai gratuit en cours ({daysLeft} jours restants)</span>
+                  <span>Période d’essai gratuit de {trialDays} jours en cours ({daysLeft} jours restants)</span>
                 </div>
                 <p className="text-xs text-amber-800 leading-relaxed pl-7">
                   Vous profitez de 100% des fonctions de K-Manage. Aucun paiement ne sera prélevé automatiquement.
-                  Vous pouvez activer votre abonnement mensuel dès maintenant pour anticiper votre fin d’essai.
+                  À la fin des {trialDays} jours, l’accès est bloqué jusqu’à validation de votre abonnement par l’administrateur.
                 </p>
               </div>
             )}
 
             {!info.access && (
               <div className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 space-y-1">
-                <p className="font-bold text-red-900">La période d’essai est terminée.</p>
+                <p className="font-bold text-red-900">
+                  {info.suspendedByAdmin
+                    ? "Votre boutique a été suspendue par l'administrateur."
+                    : `La période d’essai de ${trialDays} jours est terminée.`}
+                </p>
                 <p className="text-xs text-red-700 leading-relaxed">
-                  Vos données, stocks et clients sont conservés en toute sécurité. Effectuez votre paiement de 7 000 FCFA
-                  pour rétablir immédiatement l’accès aux fonctions de caisse et de gestion.
+                  Vos données, stocks et clients sont conservés en toute sécurité. Effectuez votre paiement de{" "}
+                  {money(info.monthlyPrice)} et soumettez votre demande ci-contre pour réactiver l’accès dès validation.
                 </p>
               </div>
             )}
 
-            {/* Inclus dans la formule */}
             <div className="mt-6 border-t border-slate-100 pt-5">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
                 Fonctionnalités incluses dans votre formule :
@@ -272,13 +334,13 @@ export default function Billing() {
           </Card>
 
           {/* Historique des paiements */}
-          <Card title="Historique des paiements">
+          <Card title="Historique des paiements et demandes">
             {info.payments.length === 0 ? (
               <div className="py-6 text-center text-sm text-slate-500">
                 <Receipt className="mx-auto size-8 text-slate-300 mb-2" />
                 <p>Aucun paiement enregistré pour cette boutique pour le moment.</p>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Tous vos règlements FedaPay apparaîtront ici avec possibilité d'imprimer une quittance.
+                  Vos demandes de validation manuelle et règlements apparaîtront ici.
                 </p>
               </div>
             ) : (
@@ -289,23 +351,41 @@ export default function Billing() {
                     className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                   >
                     <div>
-                      <span className="block text-sm font-bold text-slate-900">{money(payment.amount)}</span>
-                      <span className="text-xs text-slate-500 font-mono">
-                        {payment.reference} · {dateTime(payment.paidAt)}
+                      <span className="block text-sm font-bold text-slate-900">
+                        {money(payment.amount)} {payment.months && payment.months > 1 ? `(${payment.months} mois)` : ""}
                       </span>
+                      <span className="text-xs text-slate-500 font-mono">
+                        {payment.reference} · {payment.paymentChannel || (payment.method === "fedapay" ? "FedaPay" : "Manuel")} ·{" "}
+                        {dateTime(payment.paidAt ?? payment.createdAt ?? null)}
+                      </span>
+                      {payment.status === "rejected" && payment.rejectedReason && (
+                        <p className="text-xs text-red-600 mt-0.5">Motif : {payment.rejectedReason}</p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                        <CheckCircle2 className="size-3.5" /> Payé
-                      </span>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setSelectedReceipt(payment)}
-                        title="Voir et imprimer la quittance"
-                      >
-                        <Printer className="size-3.5" /> Quittance
-                      </Button>
+                      {payment.status === "paid" ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                            <CheckCircle2 className="size-3.5" /> Validé
+                          </span>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setSelectedReceipt(payment)}
+                            title="Voir et imprimer la quittance"
+                          >
+                            <Printer className="size-3.5" /> Quittance
+                          </Button>
+                        </>
+                      ) : payment.status === "pending" ? (
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                          En attente de validation
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">
+                          {payment.status === "rejected" ? "Rejeté" : "Échoué"}
+                        </span>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -314,133 +394,187 @@ export default function Billing() {
           </Card>
         </div>
 
-        {/* Colonne de droite : Paiement FedaPay */}
-        <Card title={info.status === "active" ? "Prolonger l’abonnement" : "Activer mon abonnement"}>
-          {!info.paymentConfigured ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-2">
-              <p className="font-bold">Passerelle de paiement en cours d'activation</p>
-              <p className="text-xs text-amber-800 leading-relaxed">
-                Le paiement FedaPay n’est pas encore configuré sur le serveur. Contactez l’administrateur de la
-                plateforme pour valider votre compte marchand.
-              </p>
-            </div>
-          ) : !info.isOwner ? (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 space-y-1">
-              <p className="font-bold text-slate-800">Autorisation réservée au propriétaire</p>
-              <p className="text-xs">
-                Seul le propriétaire de la boutique a l’autorisation de déclencher le paiement de l'abonnement.
-              </p>
-            </div>
-          ) : (
-            <>
-              <p className="text-sm leading-6 text-slate-600">
-                Réglez <b>{money(info.monthlyPrice)}</b> en toute sécurité via la page sécurisée <b>FedaPay</b>. Les
-                moyens disponibles (Mobile Money et cartes bancaires) dépendent du pays et des options activées sur le compte marchand.
-              </p>
-
-              {/* Badges des moyens disponibles */}
-              <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-2">
-                  Exemples de moyens proposés, selon le pays et la configuration du compte :
+        {/* Colonne de droite : Paiement manuel (+ FedaPay optionnel) */}
+        <div className="space-y-6">
+          <Card title={info.status === "active" ? "Prolonger mon abonnement" : "Activer mon abonnement (Validation manuelle)"}>
+            {!info.isOwner ? (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 space-y-1">
+                <p className="font-bold text-slate-800">Autorisation réservée au propriétaire</p>
+                <p className="text-xs">
+                  Seul le propriétaire de la boutique a l’autorisation de soumettre une demande de paiement.
                 </p>
-                <div className="flex flex-wrap gap-1.5 text-xs font-medium text-slate-700">
-                  <span className="rounded-lg bg-white px-2 py-1 shadow-sm border border-slate-200">MTN Momo</span>
-                  <span className="rounded-lg bg-white px-2 py-1 shadow-sm border border-slate-200">Moov Money</span>
-                  <span className="rounded-lg bg-white px-2 py-1 shadow-sm border border-slate-200">Orange Money</span>
-                  <span className="rounded-lg bg-white px-2 py-1 shadow-sm border border-slate-200">Wave</span>
-                  <span className="rounded-lg bg-white px-2 py-1 shadow-sm border border-slate-200">Visa / Mastercard</span>
-                </div>
               </div>
+            ) : (
+              <>
+                {manualCfg?.enabled !== false && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950 space-y-2">
+                      <p className="font-semibold leading-relaxed">{manualCfg?.instructions}</p>
+                      {(manualCfg?.mtnMomoNumber || manualCfg?.moovMoneyNumber || manualCfg?.celtiisNumber) && (
+                        <div className="space-y-1 border-t border-emerald-200/70 pt-2 font-mono">
+                          {manualCfg.mtnMomoNumber && <p>MTN MoMo : <strong>{manualCfg.mtnMomoNumber}</strong></p>}
+                          {manualCfg.moovMoneyNumber && <p>Moov Money : <strong>{manualCfg.moovMoneyNumber}</strong></p>}
+                          {manualCfg.celtiisNumber && <p>Celtiis Cash : <strong>{manualCfg.celtiisNumber}</strong></p>}
+                        </div>
+                      )}
+                      {(manualCfg?.supportPhone || manualCfg?.supportEmail) && (
+                        <p className="text-[11px] text-emerald-800 pt-1">
+                          Support : {manualCfg.supportPhone} {manualCfg.supportEmail ? `· ${manualCfg.supportEmail}` : ""}
+                        </p>
+                      )}
+                    </div>
 
-              {/* Raccourcis d'indicatifs pays */}
-              <div className="mt-4">
-                <p className="text-xs font-medium text-slate-600 mb-1.5">Sélection rapide de l'indicatif :</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {COUNTRIES.map((c) => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      onClick={() => handleCountryPick(c.code)}
-                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 transition hover:border-emerald-500 hover:bg-emerald-50"
+                    <form
+                      className="space-y-3.5"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setManualSuccess("");
+                        manualRequest.mutate();
+                      }}
                     >
-                      {c.flag} {c.code}
-                    </button>
-                  ))}
+                      <div className="grid grid-cols-2 gap-3">
+                        <Select
+                          label="Moyen de paiement"
+                          value={channel}
+                          onChange={(e) => setChannel(e.target.value)}
+                        >
+                          <option value="MTN MoMo">MTN MoMo</option>
+                          <option value="Moov Money">Moov Money</option>
+                          <option value="Celtiis Cash">Celtiis Cash</option>
+                          <option value="Wave">Wave</option>
+                          <option value="Virement / Espèces">Virement / Espèces</option>
+                        </Select>
+                        <Select
+                          label="Durée"
+                          value={months}
+                          onChange={(e) => setMonths(e.target.value)}
+                        >
+                          <option value="1">1 mois ({money(info.monthlyPrice)})</option>
+                          <option value="3">3 mois ({money(info.monthlyPrice * 3)})</option>
+                          <option value="6">6 mois ({money(info.monthlyPrice * 6)})</option>
+                          <option value="12">12 mois ({money(info.monthlyPrice * 12)})</option>
+                        </Select>
+                      </div>
+
+                      <Input
+                        label="Numéro utilisé pour le paiement"
+                        type="tel"
+                        required
+                        value={payerPhone}
+                        onChange={(e) => setPayerPhone(e.target.value)}
+                        placeholder="+229 97 00 00 00"
+                      />
+
+                      <Input
+                        label="Référence / ID de transaction (optionnel)"
+                        value={transactionRef}
+                        onChange={(e) => setTransactionRef(e.target.value)}
+                        placeholder="Ex: ID SMS Mobile Money"
+                      />
+
+                      <Textarea
+                        label="Note pour l'administrateur (optionnel)"
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder="Nom de l'expéditeur ou précision utile..."
+                      />
+
+                      {manualRequest.error && (
+                        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                          {errMsg(manualRequest.error)}
+                        </p>
+                      )}
+                      {manualSuccess && (
+                        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                          {manualSuccess}
+                        </p>
+                      )}
+
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        size="lg"
+                        loading={manualRequest.isPending}
+                        disabled={!payerPhone.trim()}
+                      >
+                        Envoyer la demande de validation ({money(info.monthlyPrice * (Number(months) || 1))})
+                      </Button>
+                    </form>
+                  </div>
+                )}
+
+                {info.paymentConfigured && (
+                  <div className="mt-6 border-t border-slate-200 pt-5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                      Ou paiement instantané en ligne (FedaPay)
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {COUNTRIES.map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() => handleCountryPick(c.code)}
+                          className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 transition hover:border-emerald-500 hover:bg-emerald-50"
+                        >
+                          {c.flag} {c.code}
+                        </button>
+                      ))}
+                    </div>
+                    <form
+                      className="space-y-3"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        checkout.mutate();
+                      }}
+                    >
+                      <Input
+                        label="Téléphone pour le paiement"
+                        type="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(event) => setPhone(event.target.value)}
+                        placeholder="+229 97 00 00 00"
+                      />
+                      {error && (
+                        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                          {errMsg(error)}
+                        </p>
+                      )}
+                      {notice && (
+                        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                          {notice}
+                        </p>
+                      )}
+                      <Button
+                        type="submit"
+                        variant="secondary"
+                        className="w-full"
+                        loading={checkout.isPending}
+                        disabled={!phone.trim()}
+                      >
+                        <CreditCard className="size-4" /> Payer {money(info.monthlyPrice)} via FedaPay
+                      </Button>
+                    </form>
+                  </div>
+                )}
+
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500 border border-slate-100">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-700" />
+                  <span>
+                    Aucun débit automatique. Votre abonnement est activé dès validation du règlement.
+                  </span>
                 </div>
-              </div>
-
-              <form
-                className="mt-4 space-y-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  checkout.mutate();
-                }}
-              >
-                <Input
-                  label="Téléphone pour le paiement"
-                  type="tel"
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="+229 97 00 00 00"
-                  hint="Utilisé par FedaPay pour les moyens de paiement mobile disponibles (MTN, Moov, etc.)."
-                />
-
-                {error && (
-                  <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">
-                    {errMsg(error)}
-                  </p>
-                )}
-                {notice && (
-                  <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">
-                    {notice}
-                  </p>
-                )}
-
-                <Button
-                  type="submit"
-                  className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-base shadow-lg shadow-emerald-700/20"
-                  size="lg"
-                  loading={checkout.isPending}
-                  disabled={!phone.trim()}
-                >
-                  Payer {money(info.monthlyPrice)} avec FedaPay <CreditCard className="size-5 ml-2" />
-                </Button>
-              </form>
-
-              <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500 border border-slate-100">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-700" />
-                <span>
-                  La confirmation du paiement est vérifiée directement auprès de FedaPay avant l’activation de votre
-                  boutique. Aucun débit récurrent forcé.
-                </span>
-              </div>
-              <p className="mt-3 text-xs leading-5 text-slate-500">
-                {info.remindersConfigured
-                  ? "Un rappel sera envoyé à l’adresse de votre compte 7 jours puis 1 jour avant l’échéance."
-                  : "Les rappels par e-mail ne sont pas activés. L’administrateur doit configurer SMTP_URL sur le serveur."}
-              </p>
-
-              {(params.has("payment") || notice) && (
-                <Button
-                  variant="secondary"
-                  className="mt-4 w-full"
-                  loading={refresh.isPending}
-                  onClick={() => refresh.mutate()}
-                >
-                  <CalendarCheck className="size-4" /> Vérifier le statut du paiement
-                </Button>
-              )}
-            </>
-          )}
-        </Card>
+              </>
+            )}
+          </Card>
+        </div>
       </div>
 
       {/* ─── Modale Quittance / Reçu de paiement ─── */}
       <Modal
         open={!!selectedReceipt}
         onClose={() => setSelectedReceipt(null)}
-        title="Quittance de paiement FedaPay"
+        title="Quittance de paiement"
         size="md"
         footer={
           <div className="flex justify-between items-center w-full">
@@ -469,7 +603,7 @@ export default function Billing() {
                 <span className="font-bold text-slate-900">{info.businessName}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
-                <span className="text-slate-500">Référence transaction :</span>
+                <span className="text-slate-500">Référence :</span>
                 <span className="font-mono font-bold text-slate-900">{selectedReceipt.reference}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
@@ -477,8 +611,10 @@ export default function Billing() {
                 <span className="font-semibold">{dateTime(selectedReceipt.paidAt)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
-                <span className="text-slate-500">Passerelle :</span>
-                <span className="font-semibold text-emerald-800">FedaPay (Bénin / UEMOA)</span>
+                <span className="text-slate-500">Mode de règlement :</span>
+                <span className="font-semibold text-emerald-800">
+                  {selectedReceipt.paymentChannel || (selectedReceipt.method === "fedapay" ? "FedaPay" : "Validation manuelle")}
+                </span>
               </div>
               <div className="flex justify-between py-1 pt-2 text-sm font-extrabold text-slate-900">
                 <span>Montant réglé :</span>
@@ -487,7 +623,7 @@ export default function Billing() {
             </div>
 
             <p className="text-center text-[11px] text-slate-400">
-              Ce document atteste du règlement d’un mois supplémentaire d’abonnement K-Manage.
+              Ce document atteste du règlement de {selectedReceipt.months ?? 1} mois d’abonnement K-Manage.
             </p>
           </div>
         )}
