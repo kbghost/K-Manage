@@ -26,6 +26,32 @@ describe("landing et abonnement", () => {
     expect(screen.getByText("Accès suspendu")).toBeInTheDocument();
     expect(screen.getByLabelText("Téléphone pour le paiement")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /FedaPay/ })).toBeDisabled();
+    expect(screen.queryByText(/essai/i)).not.toBeInTheDocument();
+  });
+
+  it("affiche les mois couverts et restants pour un abonnement actif", async () => {
+    mockApi({
+      ...loggedIn,
+      "GET /billing/current": () => ({ body: { data: {
+        status: "active",
+        access: true,
+        trialStartedAt: "2026-01-01",
+        trialEndsAt: "2026-01-22",
+        currentPeriodEndsAt: "2026-12-01T00:00:00.000Z",
+        coveredMonths: 2,
+        remainingMonths: 1,
+        monthlyPrice: 7000,
+        currency: "XOF",
+        businessName: "Boutique Test",
+        isOwner: true,
+        paymentConfigured: false,
+        payments: [],
+      } } }),
+    });
+    renderApp(<App />, "/billing");
+    expect(await screen.findByText(/2 mois couvert/)).toBeInTheDocument();
+    expect(screen.getByText(/1 mois restant/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^2 mois/ })).toBeInTheDocument();
   });
 
   it("vérifie la référence exacte du paiement renvoyé par FedaPay", async () => {

@@ -195,9 +195,11 @@ describe("authentification et navigation", () => {
     expect(await screen.findByRole("heading", { name: "Bienvenue ! Enregistrez votre boutique" })).toBeInTheDocument();
   });
   it("connecte puis affiche l'application avec la navigation filtree par permissions", async () => {
-    mockApi({ ...loggedIn, "GET /reports/dashboard": () => ({ body: { data: { summary: { salesCount: 0, netSales: 0, collected: 0, grossMargin: null, expenses: null, receivables: 0, payables: 0, lowStockCount: 0, outOfStockCount: 0, refunds: 0 }, today: { revenue: 0, salesCount: 0 }, series: [], topProducts: [], recent: [] } } }) });
+    mockApi({ ...loggedIn, "GET /reports/dashboard": () => ({ body: { data: { summary: { salesCount: 0, netSales: 0, collected: 0, grossMargin: null, expenses: null, receivables: 0, payables: 0, lowStockCount: 0, outOfStockCount: 0, refunds: 0 }, allTime: { salesCount: 4, grossSales: 12000, refunds: 1000, netSales: 11000, collected: 9000 }, today: { revenue: 0, salesCount: 0 }, series: [], topProducts: [], recent: [] } } }) });
     renderApp(<App />, "/");
     expect(await screen.findByRole("heading", { name: "Tableau de bord" }, { timeout: 8000 })).toBeInTheDocument();
+    expect(await screen.findByText("Cumul depuis la création de la boutique")).toBeInTheDocument();
+    expect(screen.getByText("Nombre total de ventes")).toBeInTheDocument();
     const nav = screen.getAllByRole("navigation", { name: "Navigation principale" })[0]!;
     expect(within(nav).getByRole("link", { name: /Point de vente/ })).toBeInTheDocument(); expect(within(nav).queryByRole("link", { name: /Employes/ })).not.toBeInTheDocument();
     expect(await screen.findByText("Aucune vente sur cette période.", {}, { timeout: 5000 })).toBeInTheDocument();

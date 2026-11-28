@@ -20,6 +20,8 @@ interface BusinessDetail {
     trialStartedAt: string;
     trialEndsAt: string;
     currentPeriodEndsAt?: string | null;
+    coveredMonths?: number;
+    remainingMonths?: number;
     manualSuspended?: boolean;
     adminNote?: string;
   } | null;
@@ -147,14 +149,36 @@ export default function AdminBusinessDetail() {
                       : "Expiré"}
               </dd>
             </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <dt className="text-slate-500">Fin d'essai</dt>
-              <dd>{date(sub?.trialEndsAt)}</dd>
-            </div>
-            <div className="flex justify-between border-b border-slate-100 pb-2">
-              <dt className="text-slate-500">Fin période payée</dt>
-              <dd>{date(sub?.currentPeriodEndsAt)}</dd>
-            </div>
+            {sub?.status === "trial" && (
+              <div className="flex justify-between border-b border-slate-100 pb-2">
+                <dt className="text-slate-500">Fin de l'essai en cours</dt>
+                <dd>{date(sub.trialEndsAt)}</dd>
+              </div>
+            )}
+            {sub?.status === "active" && (
+              <>
+                <div className="flex justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-500">Mois couverts</dt>
+                  <dd>{sub.coveredMonths ?? 1}</dd>
+                </div>
+                <div className="flex justify-between border-b border-slate-100 pb-2">
+                  <dt className="text-slate-500">Mois restants (estimation)</dt>
+                  <dd>{sub.remainingMonths ?? 1}</dd>
+                </div>
+              </>
+            )}
+            {sub?.status === "expired" && (
+              <div className="flex justify-between border-b border-slate-100 pb-2">
+                <dt className="text-slate-500">Fin de l'accès</dt>
+                <dd>{sub.currentPeriodEndsAt ? date(sub.currentPeriodEndsAt) : "Accès expiré"}</dd>
+              </div>
+            )}
+            {sub?.status === "active" && (
+              <div className="flex justify-between border-b border-slate-100 pb-2">
+                <dt className="text-slate-500">Fin de période</dt>
+                <dd>{date(sub.currentPeriodEndsAt)}</dd>
+              </div>
+            )}
             {sub?.adminNote && (
               <div className="rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
                 Note admin : {sub.adminNote}

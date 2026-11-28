@@ -19,6 +19,8 @@ interface BusinessAccount {
     trialStartedAt: string;
     trialEndsAt: string;
     currentPeriodEndsAt?: string | null;
+    coveredMonths?: number;
+    remainingMonths?: number;
     manualSuspended?: boolean;
   } | null;
 }
@@ -101,8 +103,19 @@ export default function AdminUserDetail() {
                   <div><dt className="text-slate-500">Adresse</dt><dd>{business.address || "—"}</dd></div>
                   <div><dt className="text-slate-500">Membre depuis</dt><dd>{date(business.memberSince)}</dd></div>
                   <div><dt className="text-slate-500">Statut abonnement</dt><dd>{business.subscription?.manualSuspended ? "Suspendu" : business.subscription?.status || "Aucun"}</dd></div>
-                  <div><dt className="text-slate-500">Fin d'essai</dt><dd>{date(business.subscription?.trialEndsAt)}</dd></div>
-                  <div><dt className="text-slate-500">Fin de période payée</dt><dd>{date(business.subscription?.currentPeriodEndsAt)}</dd></div>
+                  {business.subscription?.status === "trial" && (
+                    <div><dt className="text-slate-500">Fin de l'essai en cours</dt><dd>{date(business.subscription.trialEndsAt)}</dd></div>
+                  )}
+                  {business.subscription?.status === "active" && (
+                    <>
+                      <div><dt className="text-slate-500">Mois couverts</dt><dd>{business.subscription.coveredMonths ?? 1}</dd></div>
+                      <div><dt className="text-slate-500">Mois restants (estimation)</dt><dd>{business.subscription.remainingMonths ?? 1}</dd></div>
+                      <div><dt className="text-slate-500">Fin de période</dt><dd>{date(business.subscription.currentPeriodEndsAt)}</dd></div>
+                    </>
+                  )}
+                  {business.subscription?.status === "expired" && (
+                    <div><dt className="text-slate-500">Fin de l'accès</dt><dd>{business.subscription.currentPeriodEndsAt ? date(business.subscription.currentPeriodEndsAt) : "Accès expiré"}</dd></div>
+                  )}
                 </dl>
               </div>
             ))}

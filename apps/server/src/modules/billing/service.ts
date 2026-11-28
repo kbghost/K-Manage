@@ -113,6 +113,13 @@ export function addOneMonth(date: Date) {
   return addMonths(date, 1);
 }
 
+function monthsCovered(from: Date, until: Date) {
+  if (until <= from) return 0;
+  let months = 0;
+  while (addMonths(from, months) < until) months++;
+  return months;
+}
+
 export function paidPeriodAfterPayment(
   paidAt: Date,
   trialEndsAt: Date,
@@ -154,6 +161,8 @@ export function subscriptionView(
   const status = suspendedByAdmin ? "expired" : paidPeriodActive ? "active" : subscription.trialEndsAt > now ? "trial" : "expired";
   const accessUntil = status === "active" ? paidUntil! : status === "trial" ? subscription.trialEndsAt : null;
   const daysRemaining = accessUntil ? Math.max(0, Math.ceil((accessUntil.getTime() - now.getTime()) / DAY_MS)) : 0;
+  const coveredMonths = paidPeriodActive ? monthsCovered(paidFrom ?? now, paidUntil!) : 0;
+  const remainingMonths = paidPeriodActive ? monthsCovered(now, paidUntil!) : 0;
   return {
     status,
     access: status !== "expired",
@@ -164,6 +173,8 @@ export function subscriptionView(
     currentPeriodEndsAt: paidUntil ?? null,
     accessUntil,
     daysRemaining,
+    coveredMonths,
+    remainingMonths,
     monthlyPrice,
     currency: "XOF" as const,
   };

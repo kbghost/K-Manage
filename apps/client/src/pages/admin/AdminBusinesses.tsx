@@ -109,6 +109,11 @@ export default function AdminBusinesses() {
               <tbody className="divide-y divide-slate-100">
                 {query.data.businesses.map((b) => {
                   const badge = STATUS_BADGE[b.subscriptionStatus] ?? { label: "Aucun", cls: "bg-slate-100 text-slate-600" };
+                  const expiry = b.subscriptionStatus === "active"
+                    ? b.currentPeriodEndsAt
+                    : b.subscriptionStatus === "trial"
+                      ? b.trialEndsAt
+                      : null;
                   return (
                     <tr key={b.id} className="hover:bg-slate-50/70">
                       <td className="py-3 pr-4 font-bold text-slate-900">{b.name}</td>
@@ -122,7 +127,7 @@ export default function AdminBusinesses() {
                         </span>
                       </td>
                       <td className="py-3 pr-4 text-xs text-slate-600">
-                        {date(b.subscriptionStatus === "active" ? b.currentPeriodEndsAt : b.trialEndsAt)}
+                        {date(expiry)}
                       </td>
                       <td className="py-3 pr-4 text-xs text-slate-500">{date(b.createdAt)}</td>
                       <td className="py-3 text-right">

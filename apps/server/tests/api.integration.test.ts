@@ -366,6 +366,13 @@ run("API K-Manage (integration)", () => {
       expect((await bz.get("/reports/receivables")).body.data.totals.balance).toBe(800);
       const stock = (await bz.get("/reports/stock")).body.data; expect(stock.rows.find((r: { sku: string }) => r.sku).value).toBeGreaterThan(0);
       expect((await bz.get("/reports/inconnu")).status).toBe(404);
+
+      const historical = (await bz.post("/sales", { lines: [{ productId: p.id, quantity: 1 }], payments: [{ method: "cash", amount: 1000 }] })).body.data;
+      const { Sale } = await import("../src/modules/sales/models.js");
+      await Sale.updateOne({ _id: historical.id, businessId: bz.businessId }, { $set: { createdAt: new Date("2020-01-01T12:00:00.000Z") } });
+      const updatedDash = (await bz.get("/reports/dashboard")).body.data;
+      expect(updatedDash.summary).toMatchObject({ salesCount: 2, netSales: 3800 });
+      expect(updatedDash.allTime).toMatchObject({ salesCount: 3, grossSales: 5800, refunds: 1000, netSales: 4800, collected: 4000 });
     });
     it("exports CSV, Excel et PDF ; donnees financieres reservees", async () => {
       const bz = await newOwner(ctx.app, "Export"); const mgr = await addStaff(ctx.app, bz, "manager"); const keeperX = await addStaff(ctx.app, bz, "storekeeper");

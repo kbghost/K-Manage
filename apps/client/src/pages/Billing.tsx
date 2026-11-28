@@ -49,6 +49,8 @@ interface BillingInfo {
   currentPeriodEndsAt: string | null;
   accessUntil: string | null;
   daysRemaining?: number;
+  coveredMonths?: number;
+  remainingMonths?: number;
   monthlyPrice: number;
   currency: "XOF";
   businessName: string;
@@ -206,7 +208,11 @@ export default function Billing() {
   const error = checkout.error ?? refresh.error;
 
   const now = new Date();
-  const targetDate = info.status === "active" ? info.currentPeriodEndsAt : info.trialEndsAt;
+  const targetDate = info.status === "active"
+    ? info.currentPeriodEndsAt
+    : info.status === "trial"
+      ? info.trialEndsAt
+      : info.currentPeriodEndsAt;
   const daysLeft = targetDate
     ? Math.max(0, Math.ceil((new Date(targetDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
     : 0;
@@ -243,7 +249,7 @@ export default function Billing() {
                 {info.suspendedByAdmin
                   ? "Compte suspendu"
                   : info.status === "active"
-                    ? "Abonnement actif"
+                    ? `Abonnement actif · ${info.coveredMonths ?? 1} mois`
                     : info.status === "trial"
                       ? "Essai gratuit"
                       : "Accès suspendu"}
@@ -257,7 +263,11 @@ export default function Billing() {
                   <span className="ml-1 text-sm font-semibold text-slate-500">/ mois</span>
                 </p>
                 <p className="mt-2 text-sm text-slate-600">
-                  {trialDays} jours d’essai gratuit offert, puis renouvellement de {money(info.monthlyPrice)}/mois validé par l’administrateur.
+                  {info.status === "trial"
+                    ? `${trialDays} jours d’essai gratuit offert, puis renouvellement de ${money(info.monthlyPrice)}/mois validé par l’administrateur.`
+                    : info.status === "active"
+                      ? `${info.coveredMonths ?? 1} mois couvert(s) · ${info.remainingMonths ?? 1} mois restant(s). Renouvellement manuel à ${money(info.monthlyPrice)}/mois.`
+                      : `Formule mensuelle à ${money(info.monthlyPrice)}. Votre accès sera réactivé après validation du paiement.`}
                 </p>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-right">
@@ -266,10 +276,10 @@ export default function Billing() {
                     ? "Fin de l’essai"
                     : info.status === "active"
                       ? "Accès jusqu’au"
-                      : "Essai terminé le"}
+                      : "Accès expiré"}
                 </p>
                 <p className="mt-0.5 text-sm font-bold text-slate-800">
-                  {date(info.status === "active" ? info.currentPeriodEndsAt : info.trialEndsAt)}
+                  {targetDate ? date(targetDate) : "Réactivation requise"}
                 </p>
                 {info.status !== "expired" && (
                   <span className="mt-1 inline-block text-[11px] font-semibold text-emerald-700">
@@ -297,7 +307,7 @@ export default function Billing() {
                 <p className="font-bold text-red-900">
                   {info.suspendedByAdmin
                     ? "Votre boutique a été suspendue par l'administrateur."
-                    : `La période d’essai de ${trialDays} jours est terminée.`}
+                    : "L’accès à votre boutique a expiré."}
                 </p>
                 <p className="text-xs text-red-700 leading-relaxed">
                   Vos données, stocks et clients sont conservés en toute sécurité. Effectuez votre paiement de{" "}
@@ -450,6 +460,7 @@ export default function Billing() {
                           onChange={(e) => setMonths(e.target.value)}
                         >
                           <option value="1">1 mois ({money(info.monthlyPrice)})</option>
+                          <option value="2">2 mois ({money(info.monthlyPrice * 2)})</option>
                           <option value="3">3 mois ({money(info.monthlyPrice * 3)})</option>
                           <option value="6">6 mois ({money(info.monthlyPrice * 6)})</option>
                           <option value="12">12 mois ({money(info.monthlyPrice * 12)})</option>

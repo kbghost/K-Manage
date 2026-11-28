@@ -9,6 +9,7 @@ import { loggedIn, mockApi, PRODUCTS, renderApp } from "./helpers";
 
 const dash = (over: Partial<{ revenue: number; count: number }> = {}) => ({ "GET /reports/dashboard": () => ({ body: { data: {
   summary: { salesCount: 3, netSales: 9000, collected: 9000, grossMargin: 800, expenses: 0, receivables: 2500, payables: 0, lowStockCount: 1, outOfStockCount: 2, refunds: 0 },
+  allTime: { salesCount: 3, grossSales: 9000, refunds: 0, netSales: 9000, collected: 9000 },
   today: { revenue: over.revenue ?? 1500, salesCount: over.count ?? 1 }, series: [{ period: "2026-10-17", net: 3000, count: 1 }, { period: "2026-10-18", net: 6000, count: 2 }, { period: "2026-10-19", net: 0, count: 0 }], topProducts: [], recent: [] } } }) });
 const prodRoutes = { "GET /catalog/products": () => ({ body: { data: PRODUCTS, meta: { total: 2, page: 1, limit: 20, pages: 1 } } }), "GET /catalog/categories": () => ({ body: { data: [] } }) };
 

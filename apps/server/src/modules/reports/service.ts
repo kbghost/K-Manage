@@ -90,7 +90,7 @@ export async function summary(p: Period, financial: boolean) {
 export async function dashboardData(p: Period, financial: boolean, group: "day" | "week" | "month", todayStr: string) {
   const b = bounds(p);
   const tb = bounds({ ...p, from: todayStr, to: todayStr });
-  const [sales, todaySales, pays, expenses, recv, pay, alerts, recent] = await Promise.all([
+  const [sales, todaySales, pays, expenses, recv, pay, alerts, recent, lifetimeSales, lifetimePayments] = await Promise.all([
     activeSales(p, "total refundedTotal discount createdAt lines"),
     Sale.find({ businessId: p.businessId, status: "completed", createdAt: { $gte: tb.from, $lt: tb.to } }).select("total refundedTotal").lean(),
     Payment.find({ businessId: p.businessId, kind: { $in: ["sale_payment", "sale_refund"] }, createdAt: { $gte: b.from, $lt: b.to } }).select("direction amount").lean(),
@@ -99,13 +99,48 @@ export async function dashboardData(p: Period, financial: boolean, group: "day" 
     supplierBalances(p.businessId),
     stockAlerts(p.businessId),
     recentActivity(p.businessId),
+    Sale.aggregate<{ _id: null; salesCount: number; grossSales: number; refunds: number }>([
+      { $match: { businessId: p.businessId, status: "completed" } },
+      {
+        $group: {
+          _id: null,
+          salesCount: { $sum: 1 },
+          grossSales: { $sum: "$total" },
+          refunds: { $sum: { $ifNull: ["$refundedTotal", 0] } },
+        },
+      },
+    ]),
+    Payment.aggregate<{ _id: null; collected: number }>([
+      { $match: { businessId: p.businessId, kind: { $in: ["sale_payment", "sale_refund"] } } },
+      {
+        $group: {
+          _id: null,
+          collected: {
+            $sum: {
+              $multiply: [
+                { $cond: [{ $eq: ["$direction", "in"] }, 1, -1] },
+                "$amount",
+              ],
+            },
+          },
+        },
+      },
+    ]),
   ]);
   const sum = computeSummaryFromSales(sales, pays, expenses, recv, pay, alerts, b, financial);
+  const lifetime = lifetimeSales[0];
   const todayRevenue = todaySales.reduce((s, x) => s + x.total - x.refundedTotal, 0);
   const series = buildSeriesRows(sales, p.tz, group);
   const topProductsRows = buildTopProductsRows(sales, 5);
   return {
     summary: sum,
+    allTime: {
+      salesCount: lifetime?.salesCount ?? 0,
+      grossSales: lifetime?.grossSales ?? 0,
+      refunds: lifetime?.refunds ?? 0,
+      netSales: (lifetime?.grossSales ?? 0) - (lifetime?.refunds ?? 0),
+      collected: lifetimePayments[0]?.collected ?? 0,
+    },
     today: { revenue: todayRevenue, salesCount: todaySales.length },
     series,
     topProducts: topProductsRows,

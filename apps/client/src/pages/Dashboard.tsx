@@ -13,6 +13,7 @@ import { Confetti, Item, ProgressRing, Stagger } from "../components/motion";
 
 interface Dash {
   summary: { salesCount: number; netSales: number; collected: number; grossMargin: number | null; expenses: number | null; receivables: number; payables: number; lowStockCount: number; outOfStockCount: number; refunds: number };
+  allTime: { salesCount: number; grossSales: number; refunds: number; netSales: number; collected: number };
   today: { revenue: number; salesCount: number };
   series: { period: string; net: number; count: number }[];
   topProducts: { productId: string; name: string; quantity: number; revenue: number }[];
@@ -121,9 +122,21 @@ export default function Dashboard() {
             </section>
           </Item>
 
+          <Item>
+            <Card title="Cumul depuis la création de la boutique">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
+                <StatCard label="Nombre total de ventes" count={d.allTime.salesCount} format={(value) => new Intl.NumberFormat("fr-FR").format(value)} icon={ShoppingBag} tone="blue" />
+                <StatCard label="Montant brut vendu" count={d.allTime.grossSales} format={money} icon={TrendingUp} tone="blue" />
+                <StatCard label="Remboursements cumulés" count={d.allTime.refunds} format={money} icon={Receipt} tone="amber" />
+                <StatCard label="Ventes nettes cumulées" count={d.allTime.netSales} format={money} icon={Banknote} tone="green" />
+                <StatCard label="Argent encaissé cumulé" count={d.allTime.collected} format={money} icon={Wallet} tone="green" />
+              </div>
+            </Card>
+          </Item>
+
           {/* Cartes statistiques en langage simple pour commerçant */}
           <Item className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
-            <StatCard label="Total des ventes" count={s.netSales} format={money} hint={`${s.salesCount} vente(s) au total`} icon={ShoppingBag} tone="blue" />
+            <StatCard label="Ventes nettes (période)" count={s.netSales} format={money} hint={`${s.salesCount} vente(s) sur la période`} icon={ShoppingBag} tone="blue" />
             <StatCard label="Argent réellement encaissé" count={s.collected} format={money} hint="Ce qui est entré dans votre poche" icon={Banknote} tone="green" />
             {s.expenses !== null ? (
               <StatCard label="Dépenses payées" count={s.expenses} format={money} hint="Loyer, factures, transport..." icon={Wallet} tone="amber" />

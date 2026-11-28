@@ -52,12 +52,38 @@ describe("billing calendar and access", () => {
     });
   });
 
+  it("reports covered and remaining months for an active paid subscription", () => {
+    const subscription = new Subscription({
+      trialStartedAt: new Date("2026-01-01T00:00:00.000Z"),
+      trialEndsAt: new Date("2026-01-22T00:00:00.000Z"),
+      currentPeriodStartsAt: new Date("2026-06-01T00:00:00.000Z"),
+      currentPeriodEndsAt: new Date("2026-08-01T00:00:00.000Z"),
+    });
+
+    expect(subscriptionView(subscription, new Date("2026-06-01T00:00:00.000Z"))).toMatchObject({
+      status: "active",
+      coveredMonths: 2,
+      remainingMonths: 2,
+    });
+    expect(subscriptionView(subscription, new Date("2026-07-01T00:00:00.000Z"))).toMatchObject({
+      status: "active",
+      coveredMonths: 2,
+      remainingMonths: 1,
+    });
+  });
+
   it("removes access after the trial and paid period have both expired", () => {
     const expired = new Subscription({
       trialStartedAt: new Date("2026-01-01"),
       trialEndsAt: new Date("2026-02-01"),
       currentPeriodEndsAt: new Date("2026-03-01"),
     });
-    expect(subscriptionView(expired, new Date("2026-03-02"))).toMatchObject({ status: "expired", access: false, accessUntil: null });
+    expect(subscriptionView(expired, new Date("2026-03-02"))).toMatchObject({
+      status: "expired",
+      access: false,
+      accessUntil: null,
+      coveredMonths: 0,
+      remainingMonths: 0,
+    });
   });
 });
