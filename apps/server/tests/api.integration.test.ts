@@ -358,6 +358,8 @@ run("API K-Manage (integration)", () => {
       await bz.post("/cash-sessions", { openingAmount: 0 });
       await bz.post("/expenses", { category: "Autre", description: "Frais", amount: 500, date: new Date().toISOString().slice(0, 10), method: "transfer" });
       const sum = (await bz.get("/reports/summary")).body.data;
+      expect((await bz.get("/reports/dashboard?from=2026-02-30&to=2026-03-01")).status).toBe(400);
+      expect((await bz.get("/reports/dashboard?from=2026-03-02&to=2026-03-01")).status).toBe(400);
       expect(sum).toMatchObject({ salesCount: 2, grossSales: 4800, refunds: 1000, netSales: 3800, cogs: 2400, grossMargin: 1400, collected: 3000, expenses: 500, receivables: 800, payables: 0 });
       const dash = (await bz.get("/reports/dashboard")).body.data;
       expect(dash.summary.netSales).toBe(sum.netSales); expect(dash.today.revenue).toBe(3800);

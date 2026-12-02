@@ -13,7 +13,11 @@ import { customerBalances } from "../parties/service.js";
 import { CashSession } from "../cash/models.js";
 import * as svc from "./service.js";
 
-const q = dateRange.extend({ group: z.enum(["day", "week", "month"]).default("day"), format: z.enum(FORMATS).default("json") });
+export const reportQuerySchema = dateRange.extend({ group: z.enum(["day", "week", "month"]).default("day"), format: z.enum(FORMATS).default("json") })
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    path: ["to"],
+    message: "La date de début doit être antérieure ou égale à la date de fin.",
+  });
 const FINANCIAL = new Set(["expenses", "collections", "cash-movements", "payables"]);
 
 export function reportsRouter() {
@@ -21,7 +25,7 @@ export function reportsRouter() {
   r.use(requireAuth, requireTenant);
 
   const period = async (req: import("express").Request) => {
-    const f = q.parse(req.query); const s = await getSettings(req.tenant!.businessId);
+    const f = reportQuerySchema.parse(req.query); const s = await getSettings(req.tenant!.businessId);
     return { f, p: { businessId: req.tenant!.businessId, tz: s.timezone ?? "Africa/Porto-Novo", from: f.from, to: f.to } };
   };
 

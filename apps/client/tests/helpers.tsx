@@ -22,10 +22,11 @@ export const PRODUCTS = [
 type Routes = Record<string, (init?: RequestInit) => { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }>>;
 /** Simule l'API : { "GET /auth/me": () => ({ body: {...} }) } */
 export function mockApi(routes: Routes) {
-  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const calls: { method: string; path: string; query?: string; body?: unknown }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    const path = String(url).replace("/api/v1", "").split("?")[0]!; const method = init?.method ?? "GET";
-    calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const [path, query] = String(url).replace("/api/v1", "").split("?");
+    const method = init?.method ?? "GET";
+    calls.push({ method, path: path!, ...(query ? { query } : {}), body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const h = routes[`${method} ${path}`];
     if (!h) return new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: `non simule: ${method} ${path}` } }), { status: 404 });
     const r = await h(init); const status = r.status ?? 200;

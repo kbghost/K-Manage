@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../src/App";
 import { buildInsights } from "../src/lib/insights";
 import { bumpFrequent, computeStreak, getGoal, getRecents, greeting, pushRecent, setGoal, topFrequent } from "../src/lib/prefs";
+import { addDaysStr, todayStr } from "../src/lib/format";
 import { loggedIn, mockApi, PRODUCTS, renderApp } from "./helpers";
 
 const dash = (over: Partial<{ revenue: number; count: number }> = {}) => ({ "GET /reports/dashboard": () => ({ body: { data: {
@@ -80,6 +81,28 @@ describe("engagement", () => {
     expect(await screen.findByText("Objectif atteint !")).toBeInTheDocument(); expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100"); expect(screen.getByText("150%")).toBeInTheDocument();
     expect(localStorage.getItem("km:b1:celebrated")).toBeTruthy();
     expect(screen.getByText("Conseils du jour")).toBeInTheDocument(); expect(screen.getByText(/2 produit\(s\) épuisé\(s\)/)).toBeInTheDocument();
+  });
+  it("applique une periode personnalisee et regroupe les longues periodes par mois", async () => {
+    const calls = mockApi({ ...loggedIn, ...dash() });
+    renderApp(<App />, "/");
+    await screen.findByRole("heading", { name: "Tableau de bord" }, { timeout: 8000 });
+    const to = todayStr("Africa/Porto-Novo");
+    const from = addDaysStr(to, -800);
+
+    await userEvent.click(screen.getByRole("button", { name: "Dates personnalisées" }));
+    fireEvent.change(screen.getByLabelText("Du"), { target: { value: from } });
+    fireEvent.change(screen.getByLabelText("Au"), { target: { value: to } });
+    await userEvent.click(screen.getByRole("button", { name: "Appliquer" }));
+
+    expect(await screen.findByRole("heading", { name: "Évolution des ventes par mois" })).toBeInTheDocument();
+    expect(calls.some((call) => call.path === "/reports/dashboard" && call.query === `from=${from}&to=${to}&group=month`)).toBe(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "Dates personnalisées" }));
+    fireEvent.change(screen.getByLabelText("Du"), { target: { value: to } });
+    fireEvent.change(screen.getByLabelText("Au"), { target: { value: addDaysStr(to, -1) } });
+    await userEvent.click(screen.getByRole("button", { name: "Appliquer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("La date de début doit être antérieure ou égale à la date de fin.");
+    expect(calls.some((call) => call.path === "/reports/dashboard" && call.query === `from=${to}&to=${addDaysStr(to, -1)}&group=day`)).toBe(false);
   });
   it("le point de vente propose les produits favoris appris des ventes precedentes", async () => {
     localStorage.setItem("km:b1:freq", JSON.stringify({ p1: { id: "p1", name: "Riz 5 kg", n: 9, last: Date.now() } }));

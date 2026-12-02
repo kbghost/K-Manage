@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, Banknote, CheckCircle2, Confetti as ConfettiIcon, Fire, HandCoins, Lightbulb, PackageX, Pencil, Percent, Receipt, Rocket, ShoppingBag, Target, TrendingUp, Truck, Wallet } from "../components/icons";
+import { AlertTriangle, Banknote, CalendarCheck, CheckCircle2, Confetti as ConfettiIcon, Fire, HandCoins, Lightbulb, PackageX, Pencil, Percent, Receipt, Rocket, ShoppingBag, Target, TrendingUp, Truck, Wallet } from "../components/icons";
 import { useData, useList } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 import { addDaysStr, fmtDateTime, money, qty, todayStr } from "../lib/format";
 import { celebratedToday, checklistDismissed, computeStreak, dismissChecklist, getGoal, greeting, markCelebrated, setGoal } from "../lib/prefs";
 import { buildInsights } from "../lib/insights";
-import { Badge, Button, Card, ErrorState, Modal, MoneyInput, PageHeader, Skeleton, StatCard, cx } from "../components/ui";
+import { Badge, Button, Card, ErrorState, Input, Modal, MoneyInput, PageHeader, Skeleton, StatCard, cx } from "../components/ui";
 import { Confetti, Item, ProgressRing, Stagger } from "../components/motion";
 
 interface Dash {
@@ -20,8 +20,13 @@ interface Dash {
   recent: { kind: string; label: string; amount: number; at: string; status?: string }[];
 }
 const KIND = { sale: "Vente", purchase: "Achat fournisseur", expense: "Dépense" } as Record<string, string>;
-const PRESETS = [{ k: "7", label: "7 derniers jours", days: 6 }, { k: "30", label: "30 derniers jours", days: 29 }, { k: "90", label: "3 derniers mois", days: 89 }];
+const PRESETS = [
+  { k: "7", label: "7 derniers jours", compactLabel: "7 jours", days: 6 },
+  { k: "30", label: "30 derniers jours", compactLabel: "30 jours", days: 29 },
+  { k: "90", label: "3 derniers mois", compactLabel: "90 jours", days: 89 },
+];
 const TONE = { danger: "bg-red-50 text-red-800 border border-red-200", warning: "bg-amber-50 text-amber-800 border border-amber-200", info: "bg-brand-50 text-brand-800 border border-brand-200", success: "bg-emerald-50 text-emerald-800 border border-emerald-200" } as const;
+const periodDate = (value: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
 
 function Checklist({ onDismiss }: { onDismiss: () => void }) {
   const { can } = useAuth();
@@ -75,8 +80,16 @@ function CelebrateChecklist({ onDismiss }: { onDismiss: () => void }) {
 
 export default function Dashboard() {
   const { business, user, activeId } = useAuth(); const tz = business?.timezone ?? "Africa/Porto-Novo"; const [preset, setPreset] = useState("30");
-  const to = todayStr(tz); const from = addDaysStr(to, -(PRESETS.find((p) => p.k === preset)?.days ?? 29));
-  const q = useData<Dash>("dashboard", `/reports/dashboard?from=${from}&to=${to}`);
+  const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
+  const [customRangeOpen, setCustomRangeOpen] = useState(false);
+  const [draftRange, setDraftRange] = useState({ from: "", to: "" });
+  const [rangeError, setRangeError] = useState("");
+  const today = todayStr(tz);
+  const to = customRange?.to ?? today;
+  const from = customRange?.from ?? addDaysStr(today, -(PRESETS.find((p) => p.k === preset)?.days ?? 29));
+  const rangeDays = Math.floor((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  const group: "day" | "week" | "month" = rangeDays > 730 ? "month" : rangeDays > 90 ? "week" : "day";
+  const q = useData<Dash>("dashboard", `/reports/dashboard?from=${from}&to=${to}&group=${group}`);
   const d = q.data; const s = d?.summary;
   const [goal, setGoalState] = useState(() => getGoal(activeId)); const [editGoal, setEditGoal] = useState(false); const [draft, setDraft] = useState(0); const [confetti, setConfetti] = useState(false); const [hideCk, setHideCk] = useState(() => checklistDismissed(activeId));
   useEffect(() => { setGoalState(getGoal(activeId)); setHideCk(checklistDismissed(activeId)); }, [activeId]);
@@ -87,14 +100,93 @@ export default function Dashboard() {
   const hour = Number(new Intl.DateTimeFormat("fr-FR", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(new Date()));
   const first = (user?.fullName ?? "").split(" ")[0];
   const pct = goal > 0 && d ? d.today.revenue / goal : 0;
+  const openCustomRange = () => {
+    if (!customRangeOpen) setDraftRange({ from, to });
+    setRangeError("");
+    setCustomRangeOpen((open) => !open);
+  };
+  const applyCustomRange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!draftRange.from || !draftRange.to) {
+      setRangeError("Sélectionnez une date de début et une date de fin.");
+      return;
+    }
+    if (draftRange.from > draftRange.to) {
+      setRangeError("La date de début doit être antérieure ou égale à la date de fin.");
+      return;
+    }
+    if (draftRange.to > today) {
+      setRangeError("La date de fin ne peut pas être dans le futur.");
+      return;
+    }
+    setCustomRange(draftRange);
+    setPreset("custom");
+    setRangeError("");
+    setCustomRangeOpen(false);
+  };
 
   return (
     <>
       <Confetti run={confetti} onDone={() => setConfetti(false)} />
-      <PageHeader title="Tableau de bord" subtitle={`Bilan du ${from} au ${to}`} actions={
-        <div role="group" aria-label="Période" className="flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-          {PRESETS.map((p) => <button key={p.k} onClick={() => setPreset(p.k)} aria-pressed={preset === p.k} className={cx("relative rounded-lg px-3.5 py-1.5 text-xs font-semibold sm:text-sm whitespace-nowrap", preset === p.k ? "text-white" : "text-slate-600 hover:bg-slate-100")}>{preset === p.k && <motion.span layoutId="preset" className="absolute inset-0 rounded-lg bg-brand-700" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}<span className="relative">{p.label}</span></button>)}
-        </div>} />
+      <PageHeader title="Tableau de bord" subtitle={`Bilan du ${periodDate(from)} au ${periodDate(to)}`} actions={
+        <div className="w-full sm:w-auto">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div role="group" aria-label="Période" className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-auto">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.k}
+                  type="button"
+                  title={p.label}
+                  onClick={() => { setPreset(p.k); setCustomRange(null); setCustomRangeOpen(false); setRangeError(""); }}
+                  aria-pressed={preset === p.k}
+                  className={cx("relative min-w-0 rounded-lg px-2 py-1.5 text-xs font-semibold whitespace-nowrap sm:px-3.5 sm:text-sm", preset === p.k ? "text-white" : "text-slate-600 hover:bg-slate-100")}
+                >
+                  {preset === p.k && <motion.span layoutId="preset" className="absolute inset-0 rounded-lg bg-brand-700" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+                  <span className="relative"><span className="sm:hidden">{p.compactLabel}</span><span className="hidden sm:inline">{p.label}</span></span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-expanded={customRangeOpen}
+              aria-controls={customRangeOpen ? "dashboard-custom-period" : undefined}
+              aria-pressed={preset === "custom"}
+              onClick={openCustomRange}
+              className={cx("inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors", preset === "custom" ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}
+            >
+              <CalendarCheck className="size-4" />
+              Dates personnalisées
+            </button>
+          </div>
+          {customRangeOpen && (
+            <form id="dashboard-custom-period" onSubmit={applyCustomRange} className="mt-2 grid gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2">
+              <Input
+                label="Du"
+                type="date"
+                required
+                max={today}
+                value={draftRange.from}
+                onChange={(event) => { setDraftRange((range) => ({ ...range, from: event.target.value })); setRangeError(""); }}
+                className="min-w-0"
+              />
+              <Input
+                label="Au"
+                type="date"
+                required
+                max={today}
+                value={draftRange.to}
+                onChange={(event) => { setDraftRange((range) => ({ ...range, to: event.target.value })); setRangeError(""); }}
+                className="min-w-0"
+              />
+              {rangeError && <p role="alert" className="text-xs font-medium text-red-700 sm:col-span-2">{rangeError}</p>}
+              <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-slate-500">Le jour, les cumuls, les soldes et le stock restent affichés à leur valeur actuelle.</p>
+                <Button type="submit" size="sm" className="w-full sm:w-auto">Appliquer</Button>
+              </div>
+            </form>
+          )}
+        </div>
+      } />
       {q.isLoading ? (
         <div className="space-y-5" role="status" aria-label="Chargement"><Skeleton className="h-44 rounded-3xl" /><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div><Skeleton className="h-72 rounded-2xl" /></div>
       ) : q.error || !d || !s ? <ErrorState error={q.error} retry={() => void q.refetch()} /> : (
@@ -139,7 +231,7 @@ export default function Dashboard() {
             <StatCard label="Ventes nettes (période)" count={s.netSales} format={money} hint={`${s.salesCount} vente(s) sur la période`} icon={ShoppingBag} tone="blue" />
             <StatCard label="Argent réellement encaissé" count={s.collected} format={money} hint="Ce qui est entré dans votre poche" icon={Banknote} tone="green" />
             {s.expenses !== null ? (
-              <StatCard label="Dépenses payées" count={s.expenses} format={money} hint="Loyer, factures, transport..." icon={Wallet} tone="amber" />
+              <StatCard label="Dépenses enregistrées" count={s.expenses} format={money} hint="Payées ou à payer sur la période" icon={Wallet} tone="amber" />
             ) : (
               <StatCard label="Marchandises remboursées" count={s.refunds} format={money} icon={Receipt} tone="amber" />
             )}
@@ -148,14 +240,14 @@ export default function Dashboard() {
             ) : (
               <StatCard label="Ventes du jour" count={d.today.revenue} format={money} icon={TrendingUp} />
             )}
-            <StatCard label="Ce qu'on vous doit (Crédits)" count={s.receivables} format={money} hint="Argent à récupérer chez les clients" icon={HandCoins} tone={s.receivables > 0 ? "amber" : "gray"} />
-            <StatCard label="Ce que vous devez (Fournisseurs)" count={s.payables} format={money} hint="Dettes auprès des fournisseurs" icon={Truck} tone={s.payables > 0 ? "amber" : "gray"} />
-            <StatCard label="Articles en alerte stock" value={`${s.lowStockCount} presque finis / ${s.outOfStockCount} vides`} icon={s.outOfStockCount ? PackageX : AlertTriangle} tone={s.outOfStockCount ? "red" : s.lowStockCount ? "amber" : "gray"} />
+            <StatCard label="Ce qu'on vous doit (Crédits)" count={s.receivables} format={money} hint="Solde actuel, indépendamment de la période" icon={HandCoins} tone={s.receivables > 0 ? "amber" : "gray"} />
+            <StatCard label="Ce que vous devez (Fournisseurs)" count={s.payables} format={money} hint="Solde actuel, indépendamment de la période" icon={Truck} tone={s.payables > 0 ? "amber" : "gray"} />
+            <StatCard label="Articles en alerte stock" value={`${s.lowStockCount} presque finis / ${s.outOfStockCount} vides`} hint="État actuel du stock" icon={s.outOfStockCount ? PackageX : AlertTriangle} tone={s.outOfStockCount ? "red" : s.lowStockCount ? "amber" : "gray"} />
             <StatCard label="Achat moyen par client" count={s.salesCount ? Math.round(s.netSales / s.salesCount) : 0} format={money} hint="Montant moyen par panier" icon={Receipt} tone="blue" />
           </Item>
 
           <Item className="grid gap-5 lg:grid-cols-3">
-            <Card title="Évolution des ventes par jour" className="lg:col-span-2 min-w-0 overflow-hidden">
+            <Card title={`Évolution des ventes ${group === "day" ? "par jour" : group === "week" ? "par semaine" : "par mois"}`} className="lg:col-span-2 min-w-0 overflow-hidden">
               {d.series.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Aucune vente sur cette période.</p> : (
                 <div className="h-64 w-full min-w-0 overflow-hidden" role="img" aria-label="Graphique des ventes nettes par jour">
                   <ResponsiveContainer width="100%" height="100%">
@@ -167,7 +259,7 @@ export default function Dashboard() {
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--s200)" />
-                      <XAxis dataKey="period" tick={{ fontSize: 12, fill: "var(--s500)" }} tickFormatter={(v: string) => v.slice(5)} />
+                      <XAxis dataKey="period" tick={{ fontSize: 12, fill: "var(--s500)" }} tickFormatter={(v: string) => group === "month" ? v.slice(2) : v.slice(5)} />
                       <YAxis tick={{ fontSize: 12, fill: "var(--s500)" }} width={56} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
                       <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--s200)", background: "var(--surface)", color: "var(--s800)" }} formatter={(v) => money(Number(v))} labelFormatter={(l) => `Date : ${String(l)}`} />
                       <Area type="monotone" dataKey="net" name="Total ventes" stroke="#059669" fill="url(#g)" strokeWidth={2.5} animationDuration={1000} />

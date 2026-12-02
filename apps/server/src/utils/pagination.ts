@@ -28,7 +28,12 @@ export async function paginate(
   return { items: items as any[], meta: { total, page: opts.page, limit: opts.limit, pages: Math.max(1, Math.ceil(total / opts.limit)) } };
 }
 
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, "date invalide");
+
 export const dateRange = z.object({
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
 });
