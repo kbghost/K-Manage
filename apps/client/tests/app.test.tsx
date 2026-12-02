@@ -80,7 +80,9 @@ describe("authentification et navigation", () => {
       "GET /admin/businesses/b1": () => ({ body: { data: { id: "b1", name: "Boutique Test", currency: "XOF", createdAt: "2026-01-01T00:00:00.000Z", memberCount: 1, owner: { email: "owner@kmanage.bj", fullName: "Propriétaire" }, subscription: null, payments: [] } } }),
     });
     renderApp(<App />, "/admin/businesses");
-    await userEvent.click(await screen.findByRole("link", { name: /Gérer/ }));
+    const manageLinks = await screen.findAllByRole("link", { name: /Gérer/ });
+    await userEvent.click(manageLinks[manageLinks.length - 1]!);
+    expect(await screen.findByRole("heading", { name: "Propriétaire & Coordonnées" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Boutique Test" })).toBeInTheDocument();
     expect(calls.some((call) => call.path === "/admin/businesses/b1")).toBe(true);
   });
@@ -141,7 +143,9 @@ describe("authentification et navigation", () => {
       }),
     });
     renderApp(<App />, "/admin/customers");
-    await userEvent.click(await screen.findByRole("link", { name: "Consulter" }));
+    const customerLinks = await screen.findAllByRole("link", { name: "Consulter" });
+    await userEvent.click(customerLinks[customerLinks.length - 1]!);
+    expect(await screen.findByRole("heading", { name: "Coordonnées et fiche client" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Client Test" })).toBeInTheDocument();
     expect(screen.getByText(/V-000001/)).toBeInTheDocument();
     expect(screen.getByText(/Solde dû/)).toBeInTheDocument();
@@ -198,7 +202,9 @@ describe("authentification et navigation", () => {
       }),
     });
     renderApp(<App />, "/admin/users");
-    await userEvent.click(await screen.findByRole("link", { name: "Détails" }));
+    const detailLinks = await screen.findAllByRole("link", { name: "Détails" });
+    await userEvent.click(detailLinks[detailLinks.length - 1]!);
+    expect(await screen.findByRole("heading", { name: "Compte et coordonnées" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Commerçant" })).toBeInTheDocument();
     expect(screen.getByText("Boutique Test")).toBeInTheDocument();
     expect(screen.getByText("01000000")).toBeInTheDocument();
@@ -251,7 +257,9 @@ describe("produits", () => {
   it("liste, recherche et valide le formulaire de creation", async () => {
     const calls = mockApi({ ...loggedIn, "GET /catalog/products": () => ({ body: { data: PRODUCTS, meta: { total: 2, page: 1, limit: 20, pages: 1 } } }), "GET /catalog/categories": () => ({ body: { data: [] } }) });
     renderApp(<App />, "/products");
-    expect(await screen.findByText("Riz 5 kg")).toBeInTheDocument(); expect(screen.getByText("Epuise")).toBeInTheDocument();
+    const cards = await screen.findAllByRole("article");
+    expect(within(cards[0]!).getByText("Riz 5 kg")).toBeInTheDocument();
+    expect(within(cards[1]!).getByText(/Épuisé/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Nouveau produit/ })); const dlg = await screen.findByRole("dialog", { name: "Nouveau produit" });
     await userEvent.click(within(dlg).getByRole("button", { name: "Enregistrer" }));
     expect(await within(dlg).findByText("Le nom est obligatoire")).toBeInTheDocument(); expect(calls.some((c) => c.method === "POST" && c.path === "/catalog/products")).toBe(false);

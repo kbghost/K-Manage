@@ -86,7 +86,43 @@ export default function AdminCustomers() {
         ) : query.data.customers.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500">Aucun client trouvé.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="space-y-2.5 xl:hidden">
+            {query.data.customers.map((customer) => (
+              <article key={customer.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                <div className="min-w-0">
+                  <h3 className="truncate font-semibold text-slate-900">{customer.name}</h3>
+                  <p className="truncate text-xs text-slate-500">{customer.phone || customer.email || "Coordonnées non renseignées"}</p>
+                  <p className="mt-1 truncate text-xs font-medium text-brand-700">{customer.businessName}</p>
+                </div>
+                <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-sm">
+                  <div>
+                    <dt className="text-[11px] font-medium text-slate-500">Achats</dt>
+                    <dd className="mt-0.5 tabular-nums text-slate-800">{customer.summary.completedSales}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-slate-500">Total dépensé</dt>
+                    <dd className="mt-0.5 tabular-nums text-slate-800">{money(customer.summary.totalSpent)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-slate-500">Solde dû</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-slate-800">{money(customer.summary.balance)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-slate-500">Inscrit le</dt>
+                    <dd className="mt-0.5 text-slate-700">{date(customer.createdAt)}</dd>
+                  </div>
+                </dl>
+                <Link
+                  to={`/admin/customers/${customer.id}`}
+                  className="mt-3 inline-flex w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Consulter
+                </Link>
+              </article>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto xl:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -121,10 +157,11 @@ export default function AdminCustomers() {
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         {query.data && query.data.pages > 1 && (
-          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-600">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs text-slate-600">
             <span>Page {query.data.page} sur {query.data.pages} ({query.data.total} clients)</span>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>

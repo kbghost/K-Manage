@@ -104,7 +104,7 @@ export default function Reports() {
             ) : (
               <>
                 {/* ─── Vue mobile : fiches claires avec totaux ─── */}
-                <div className="space-y-2.5 md:hidden">
+                <div className="space-y-2.5 xl:hidden">
                   {t.rows.map((r, i) => (
                     <div key={i} className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-sm space-y-2">
                       <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm border-b border-slate-100 dark:border-slate-800 pb-1.5">
@@ -146,7 +146,7 @@ export default function Reports() {
                 </div>
 
                 {/* ─── Vue bureau : grand tableau tabulaire ─── */}
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden xl:block overflow-x-auto">
                   <table className="w-full min-w-[500px] text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">

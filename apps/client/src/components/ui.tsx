@@ -82,7 +82,7 @@ export const Skeleton = ({ className }: { className?: string }) => <div aria-hid
 export function TableSkeleton({ rows = 5, cols = 4 }: { rows?: number; cols?: number }) {
   return (
     <div role="status" aria-label="Chargement" className="space-y-3 py-2">
-      <div className="md:hidden space-y-3">
+      <div className="xl:hidden space-y-3">
         {Array.from({ length: Math.min(rows, 3) }, (_, i) => (
           <div key={i} className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
             <Skeleton className="h-5 w-2/3" />
@@ -91,7 +91,7 @@ export function TableSkeleton({ rows = 5, cols = 4 }: { rows?: number; cols?: nu
           </div>
         ))}
       </div>
-      <div className="hidden md:block space-y-3">
+      <div className="hidden xl:block space-y-3">
         {Array.from({ length: rows }, (_, i) => (
           <div key={i} className="flex gap-4">
             {Array.from({ length: cols }, (_, j) => (
@@ -192,12 +192,39 @@ export function DataTable<T extends { id?: string }>({
 
   return (
     <>
-      {mobileRender && (
-        <div className="space-y-2.5 xl:hidden">
-          {rows.map((r, i) => <div key={r.id ?? i}>{mobileRender(r, i)}</div>)}
-        </div>
-      )}
-      <div className={cx("overflow-x-auto", mobileRender && "hidden xl:block")}>
+      <div className="space-y-2.5 xl:hidden">
+        {rows.map((r, i) => (
+          <div key={r.id ?? i}>
+            {mobileRender ? mobileRender(r, i) : (
+              <article className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex min-w-0 items-start gap-3">
+                  {columns[0] && (onRowClick ? (
+                    <button type="button" className="min-w-0 flex-1 text-left focus-visible:rounded-lg" onClick={() => onRowClick(r)}>
+                      {columns[0].render(r)}
+                    </button>
+                  ) : (
+                    <div className="min-w-0 flex-1">{columns[0].render(r)}</div>
+                  ))}
+                  {columns.slice(1).filter((c) => !c.header).map((c) => (
+                    <div key={c.key} className="shrink-0">{c.render(r)}</div>
+                  ))}
+                </div>
+                {columns.slice(1).filter((c) => c.header).length > 0 && (
+                  <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+                    {columns.slice(1).filter((c) => c.header).map((c) => (
+                      <div key={c.key} className={cx("min-w-0", c.align === "right" && "text-right")}>
+                        <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{c.header}</dt>
+                        <dd className="mt-0.5 break-words text-sm text-slate-800 dark:text-slate-200">{c.render(r)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </article>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto xl:block">
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -268,9 +295,9 @@ export function Modal({ open, onClose, title, children, footer, size = "md" }: {
         <motion.div key="overlay" className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 print:bg-transparent print:backdrop-blur-none print:p-0 print:static" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
           <motion.div ref={ref} role="dialog" aria-modal="true" aria-label={accessibleName} tabIndex={-1} initial={{ opacity: 0, y: 32, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: 0.98 }} transition={{ type: "spring", stiffness: 420, damping: 34 }}
             className={cx("flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white dark:bg-slate-900 shadow-xl outline-none sm:rounded-3xl print:shadow-none print:border-none print:max-h-none print:w-auto print:rounded-none", w)}>
-            <header className="no-print flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-6 py-4"><h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{title}</h2><button onClick={onClose} aria-label="Fermer" className="rounded-lg p-1.5 text-slate-500 hover:rotate-90 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"><X className="size-5" /></button></header>
-            <div className="overflow-y-auto px-6 py-5 print:overflow-visible print:p-0">{children}</div>
-            {footer && <footer className="no-print flex flex-wrap justify-end gap-2 border-t border-slate-100 dark:border-slate-800 px-6 py-4">{footer}</footer>}
+            <header className="no-print flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 px-4 py-4 sm:px-6"><h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{title}</h2><button onClick={onClose} aria-label="Fermer" className="shrink-0 rounded-lg p-1.5 text-slate-500 hover:rotate-90 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"><X className="size-5" /></button></header>
+            <div className="overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 print:overflow-visible print:p-0">{children}</div>
+            {footer && <footer className="no-print flex flex-wrap justify-end gap-2 border-t border-slate-100 dark:border-slate-800 px-4 py-3 sm:px-6 sm:py-4">{footer}</footer>}
           </motion.div>
         </motion.div>
       )}

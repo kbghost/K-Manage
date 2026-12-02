@@ -122,7 +122,7 @@ export default function Pos() {
                         <img
                           src={fileUrl(p.imageUploadId)}
                           alt=""
-                          className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                          className="size-full object-contain p-1 transition-transform duration-200 group-hover:scale-105"
                           loading="lazy"
                         />
                       ) : (
@@ -162,7 +162,7 @@ export default function Pos() {
                       <div className="flex items-center gap-2.5">
                         {/* Miniature de confirmation visuelle dans le panier */}
                         {i.imageUploadId ? (
-                          <img src={fileUrl(i.imageUploadId)} alt="" className="size-11 shrink-0 rounded-lg object-cover border border-slate-200" />
+                          <img src={fileUrl(i.imageUploadId)} alt="" className="size-11 aspect-square shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-contain p-0.5" />
                         ) : (
                           <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400 border border-slate-200">
                             <Package className="size-5" />
