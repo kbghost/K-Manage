@@ -191,37 +191,44 @@ export function DataTable<T extends { id?: string }>({
   if (!rows || rows.length === 0) return <>{empty ?? <EmptyState title="Aucun resultat" />}</>;
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] text-left text-sm">
-        <thead>
-          <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx("px-3 py-2 font-medium", c.align === "right" && "text-right")}>
-                {c.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr
-              key={r.id ?? i}
-              onClick={onRowClick ? () => onRowClick(r) : undefined}
-              className={cx(
-                "border-b border-slate-100 dark:border-slate-800 last:border-0",
-                onRowClick && "cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
-              )}
-            >
+    <>
+      {mobileRender && (
+        <div className="space-y-2.5 xl:hidden">
+          {rows.map((r, i) => <div key={r.id ?? i}>{mobileRender(r, i)}</div>)}
+        </div>
+      )}
+      <div className={cx("overflow-x-auto", mobileRender && "hidden xl:block")}>
+        <table className="w-full min-w-[560px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
               {columns.map((c) => (
-                <td key={c.key} className={cx("px-3 py-2.5 align-middle", c.align === "right" && "text-right tabular-nums", c.className)}>
-                  {c.render(r)}
-                </td>
+                <th key={c.key} scope="col" className={cx("px-3 py-2 font-medium", c.align === "right" && "text-right")}>
+                  {c.header}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr
+                key={r.id ?? i}
+                onClick={onRowClick ? () => onRowClick(r) : undefined}
+                className={cx(
+                  "border-b border-slate-100 dark:border-slate-800 last:border-0",
+                  onRowClick && "cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                )}
+              >
+                {columns.map((c) => (
+                  <td key={c.key} className={cx("px-3 py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.className)}>
+                    {c.render(r)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 export function Pagination({ meta, onPage }: { meta?: Meta; onPage: (p: number) => void }) {

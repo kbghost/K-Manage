@@ -17,7 +17,7 @@ export function ProductPicker({ label = "Article", value, onChange }: { label?: 
         <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-sm">
           <div className="flex items-center gap-2.5 min-w-0">
             {value.imageUploadId ? (
-              <img src={fileUrl(value.imageUploadId)} alt="" className="size-10 rounded-lg object-cover border border-slate-200" />
+              <img src={fileUrl(value.imageUploadId)} alt="" className="size-10 aspect-square rounded-lg border border-slate-200 bg-white object-contain p-0.5" />
             ) : (
               <div className="grid size-10 place-items-center rounded-lg bg-slate-200 text-slate-500">
                 <Package className="size-5" />
@@ -36,7 +36,7 @@ export function ProductPicker({ label = "Article", value, onChange }: { label?: 
         <>
           <input id="pp" className={inputCls} value={q} placeholder="Rechercher par nom, référence ou code-barres..." autoComplete="off" onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} />
           {open && (
-            <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl" role="listbox">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl" role="listbox">
               {list.loading ? (
                 <li className="p-3"><Spinner label="Recherche..." /></li>
               ) : !list.items?.length ? (
@@ -44,12 +44,12 @@ export function ProductPicker({ label = "Article", value, onChange }: { label?: 
               ) : (
                 list.items.map((p) => (
                   <li key={p.id}>
-                    <button type="button" role="option" aria-selected={false} className="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { onChange(p); setOpen(false); }}>
-                      <div className="flex items-center gap-2.5 min-w-0">
+                    <button type="button" role="option" aria-selected={false} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50" onClick={() => { onChange(p); setOpen(false); }}>
+                      <div className="flex min-w-0 items-center gap-2">
                         {p.imageUploadId ? (
-                          <img src={fileUrl(p.imageUploadId)} alt="" className="size-9 rounded-lg object-cover border border-slate-100 shrink-0" />
+                          <img src={fileUrl(p.imageUploadId)} alt="" className="size-8 aspect-square shrink-0 rounded-lg border border-slate-100 bg-slate-50 object-contain p-0.5" />
                         ) : (
-                          <div className="grid size-9 place-items-center rounded-lg bg-slate-100 text-slate-400 shrink-0">
+                          <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400">
                             <Package className="size-4" />
                           </div>
                         )}
@@ -58,7 +58,7 @@ export function ProductPicker({ label = "Article", value, onChange }: { label?: 
                           <p className="text-xs text-slate-400">{p.sku}</p>
                         </div>
                       </div>
-                      <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-600">{qty(p.stock)} {p.unit}</span>
+                      <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-600">{qty(p.stock)} {p.unit}</span>
                     </button>
                   </li>
                 ))

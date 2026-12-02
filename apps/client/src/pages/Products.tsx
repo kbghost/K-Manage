@@ -10,7 +10,7 @@ import { useAction, useData, useList } from "../lib/hooks";
 import { csvToRows } from "../lib/csv";
 import { fmtDateTime, money, qty } from "../lib/format";
 import type { Category, Product } from "../lib/types";
-import { Badge, Button, ConfirmDialog, DataTable, EmptyState, ErrorState, Input, Modal, MoneyInput, PageHeader, Pagination, SearchBox, Select, Skeleton, Textarea, useToast, errMsg, Card, Spinner } from "../components/ui";
+import { Badge, Button, ConfirmDialog, DataTable, EmptyState, Input, Modal, MoneyInput, PageHeader, Pagination, SearchBox, Select, Textarea, useToast, errMsg, Card, Spinner } from "../components/ui";
 import { LabelsModal } from "../components/Labels";
 
 const schema = z.object({
@@ -159,6 +159,20 @@ export default function Products() {
   const showCost = can("products.update") || can("reports.financial.read");
   const setStatusAct = useAction((v: { p: Product; status: "active" | "archived" }) => api("PATCH", `/catalog/products/${v.p.id}`, { status: v.status }), { invalidate: ["products", "pos-products"], success: "Statut mis à jour.", onSuccess: () => setArch(null) });
   const exp = (format: string) => download(`/catalog/products${qs({ ...params, page: undefined, limit: undefined, format })}`, `produits.${format}`).catch((e) => toast("error", errMsg(e)));
+  const productActions = (p: Product) => (
+    <div className="flex shrink-0 justify-end gap-0.5">
+      <Button variant="ghost" size="sm" aria-label={`Historique de ${p.name}`} title="Voir l'historique" onClick={() => setHist(p)}><History className="size-4" /></Button>
+      <Button variant="ghost" size="sm" aria-label={`Etiquette de ${p.name}`} title="Imprimer l'étiquette" onClick={() => setLabels([p])}><Printer className="size-4" /></Button>
+      {can("products.update") && <>
+        <Button variant="ghost" size="sm" aria-label={`Modifier ${p.name}`} title="Modifier" onClick={() => setEdit(p)}><Pencil className="size-4" /></Button>
+        {p.status === "active" ? (
+          <Button variant="ghost" size="sm" aria-label={`Archiver ${p.name}`} title="Archiver l'article" onClick={() => setArch(p)}><Archive className="size-4 text-slate-400" /></Button>
+        ) : (
+          <Button variant="ghost" size="sm" aria-label={`Restaurer ${p.name}`} title="Restaurer l'article" onClick={() => setStatusAct.mutate({ p, status: "active" })}><RotateCcw className="size-4 text-emerald-600" /></Button>
+        )}
+      </>}
+    </div>
+  );
 
   return (
     <>
@@ -180,13 +194,40 @@ export default function Products() {
 
         <DataTable rows={list.items} loading={list.loading} error={list.error} onRetry={() => void list.refetch()}
           empty={<EmptyState icon={Package} title="Aucun produit trouvé" text={q || low || categoryId ? "Aucun article ne correspond à votre recherche." : "Ajoutez votre premier article ou importez une liste CSV."} action={can("products.create") ? <Button onClick={() => setEdit("new")}><Plus className="size-4" />Nouveau produit</Button> : undefined} />}
+          mobileRender={(p) => (
+            <article className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {p.imageUploadId ? (
+                  <img src={fileUrl(p.imageUploadId)} alt="" className="size-10 aspect-square shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-contain p-0.5" />
+                ) : (
+                  <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400">
+                    <Package className="size-5" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{p.name}</p>
+                  <p className="truncate text-xs font-mono text-slate-400">{p.sku}{p.barcode ? ` · ${p.barcode}` : ""}</p>
+                </div>
+                <p className="shrink-0 text-right text-sm font-semibold tabular-nums text-brand-700">{money(p.salePrice)}</p>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-1 border-t border-slate-100 pt-1.5 dark:border-slate-800">
+                <div className="min-w-0 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="truncate">{catName(p.categoryId)}{showCost ? ` · Achat ${money(p.costPrice)}` : ""}</p>
+                  <p className={p.lowStock ? "font-semibold text-amber-700" : "font-medium text-slate-700 dark:text-slate-300"}>
+                    {p.status === "archived" ? "Archivé" : p.outOfStock ? "Épuisé" : `Stock : ${qty(p.stock)} ${p.unit}`}
+                  </p>
+                </div>
+                {productActions(p)}
+              </div>
+            </article>
+          )}
           columns={[
               { key: "n", header: "Article", render: (p) => (
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   {p.imageUploadId ? (
-                    <img src={fileUrl(p.imageUploadId)} alt="" className="size-11 rounded-xl border border-slate-200 object-cover shadow-sm shrink-0" />
+                    <img src={fileUrl(p.imageUploadId)} alt="" className="size-9 aspect-square shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-contain p-0.5" />
                   ) : (
-                    <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-400">
+                    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400">
                       <Package className="size-5" />
                     </div>
                   )}
@@ -200,20 +241,7 @@ export default function Products() {
               ...(showCost ? [{ key: "pa", header: "Prix d'achat", align: "right" as const, render: (p: Product) => money(p.costPrice) }] : []),
               { key: "pv", header: "Prix de vente", align: "right", render: (p) => <span className="font-semibold text-brand-700 tabular-nums">{money(p.salePrice)}</span> },
               { key: "s", header: "Stock restant", align: "right", render: (p) => p.status === "archived" ? <Badge>Archivé</Badge> : p.outOfStock ? <Badge tone="red">Epuise</Badge> : <span className={p.lowStock ? "font-bold text-amber-700" : "font-medium"}>{qty(p.stock)} {p.unit}</span> },
-              { key: "a", header: "", align: "right", render: (p) => (
-                <div className="flex justify-end gap-1">
-                  <Button variant="ghost" size="sm" aria-label={`Historique de ${p.name}`} title="Voir l'historique" onClick={() => setHist(p)}><History className="size-4" /></Button>
-                  <Button variant="ghost" size="sm" aria-label={`Etiquette de ${p.name}`} title="Imprimer l'étiquette" onClick={() => setLabels([p])}><Printer className="size-4" /></Button>
-                  {can("products.update") && <>
-                    <Button variant="ghost" size="sm" aria-label={`Modifier ${p.name}`} title="Modifier" onClick={() => setEdit(p)}><Pencil className="size-4" /></Button>
-                    {p.status === "active" ? (
-                      <Button variant="ghost" size="sm" aria-label={`Archiver ${p.name}`} title="Archiver l'article" onClick={() => setArch(p)}><Archive className="size-4 text-slate-400" /></Button>
-                    ) : (
-                      <Button variant="ghost" size="sm" aria-label={`Restaurer ${p.name}`} title="Restaurer l'article" onClick={() => setStatusAct.mutate({ p, status: "active" })}><RotateCcw className="size-4 text-emerald-600" /></Button>
-                    )}
-                  </>}
-                </div>
-              ) },
+              { key: "a", header: "", align: "right", render: productActions },
             ]} />
         <Pagination meta={list.meta} onPage={setPage} />
       </Card>

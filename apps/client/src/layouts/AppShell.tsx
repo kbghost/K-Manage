@@ -184,7 +184,7 @@ export default function AppShell() {
         <header className="no-print sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-3 py-2.5 backdrop-blur sm:px-6 transition-colors">
           <button onClick={() => setDrawer(true)} aria-label="Ouvrir le menu" className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 transition lg:hidden"><Menu className="size-6" /></button>
           {businesses.length > 0 && (
-            <select aria-label="Commerce actif" value={activeId ?? ""} onChange={(e) => selectBusiness(e.target.value)} className="max-w-[8.5rem] sm:max-w-xs truncate rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <select aria-label="Commerce actif" value={activeId ?? ""} onChange={(e) => selectBusiness(e.target.value)} className="max-w-[8.5rem] max-[360px]:max-w-[6rem] sm:max-w-xs truncate rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500">
               {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           )}
