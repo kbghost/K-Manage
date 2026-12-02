@@ -3,12 +3,12 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "./lib/auth";
 import { api } from "./lib/api";
-import AppShell from "./layouts/AppShell";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./pages/AuthPages";
-import Landing from "./pages/Landing";
 import { EmptyState, Skeleton } from "./components/ui";
 import { ClipboardList, Loader2, ShieldAlert } from "./components/icons";
 
+const AppShell = lazy(() => import("./layouts/AppShell"));
+const Landing = lazy(() => import("./pages/Landing"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 
 const Billing = lazy(() => import("./pages/Billing"));
@@ -80,6 +80,7 @@ function RoutePrefetcher() {
   useEffect(() => {
     if (!user) return;
     const path = pathname.startsWith("/admin") ? "/admin" : pathname;
+    if (path !== "/admin") void import("./layouts/AppShell");
     void routePrefetch[path]?.();
   }, [user, pathname]);
   return null;
